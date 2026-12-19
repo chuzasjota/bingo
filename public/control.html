@@ -1,0 +1,133 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Bingo · Control</title>
+<link rel="stylesheet" href="style.css?v=3">
+<style>
+  #modeChoice { display: block; width: 100%; margin: 5px 0 12px; }
+  .wrap { max-width: 480px; margin: 0 auto; padding: 12px; display: flex; flex-direction: column; gap: 12px; }
+  h1 { font-size: 34px; color: var(--rojo); text-shadow: 2px 2px 0 var(--ink); }
+  .panel { background: #fff; border: 3px solid var(--ink); border-radius: 16px; padding: 12px; box-shadow: 0 4px 0 var(--ink); }
+  .row { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+  .row .btn { flex: 1 1 45%; font-size: 18px; }
+  .now { display: flex; gap: 12px; align-items: center; }
+  .now .c { width: 70px; }
+  .now .n { font-family: var(--display); font-size: 24px; }
+  h3 { font-size: 20px; margin: 4px 0 8px; }
+  .pl { display: flex; justify-content: space-between; align-items: center; padding: 6px 0; border-bottom: 1px dashed #ccc; font-weight: 800; }
+  .pl:last-child { border: 0; }
+  .pl .x { border: 2px solid var(--ink); background: #fff; border-radius: 8px; padding: 2px 8px; }
+  .label { font-weight: 800; margin: 8px 0 4px; }
+</style>
+</head>
+<body class="bingo">
+<div class="picado" id="picado"></div>
+<div class="wrap">
+  <h1>Control · Sala <span id="code"></span></h1>
+  <div class="panel now">
+    <div class="c" id="cur"></div>
+    <div><div class="n" id="curName">—</div><div id="sub"></div></div>
+  </div>
+  <div class="panel">
+    <p id="nextRound" hidden></p>
+    <label id="modeLabel" for="modeChoice">Para ganar</label>
+    <select class="modePicker" id="modeChoice" aria-labelledby="modeLabel"></select>
+    <div class="row">
+      <button class="btn primary" id="startBtn">¡Empezar!</button>
+      <button class="btn" id="pauseBtn">⏸ Pausar</button>
+      <button class="btn" id="nextBtn">⏭ Siguiente</button>
+      <button class="btn small" id="endBtn">Terminar ronda</button>
+      <button class="btn small primary closeRoom">Cerrar sala</button>
+    </div>
+  </div>
+  <div class="panel" id="gameOptions">
+    <div class="label">Segundos por turno</div>
+    <div class="seg" id="speedSeg">
+      <button data-s="3">3</button><button data-s="5">5</button><button data-s="7">7</button>
+    </div>
+    <div class="label">Modo fácil</div>
+    <div class="row">
+      <div class="seg" id="easySeg"><button data-e="1">Fácil sí</button><button data-e="0">No</button></div>
+    </div>
+  </div>
+  <div class="panel">
+    <h3>Jugadores</h3>
+    <div id="players"></div>
+  </div>
+</div>
+
+<script src="/socket.io/socket.io.js"></script>
+<script src="bingo.js"></script>
+<script src="common.js?v=bingo"></script>
+<script>
+(() => {
+  const $ = (id) => document.getElementById(id);
+  papelPicado($('picado'));
+  const q = new URLSearchParams(location.search);
+  const code = (q.get('sala') || '').toUpperCase(), key = q.get('key') || '';
+  $('code').textContent = code;
+  const socket = io();
+  let state = null;
+
+  socket.on('connect', () => socket.emit('host:attach', { code, hostKey: key }, (res) => {
+    if (!res.ok) { document.querySelector('.wrap').innerHTML = '<h1>Ese control ya no sirve</h1><p>Vuelve a escanear el código desde la tele.</p>'; return; }
+    render(res.state);
+  }));
+  document.querySelectorAll('.closeRoom').forEach(btn => {
+    btn.onclick = () => {
+      if (confirm('¿Cerrar la sala para todos? Se perderán las tablas y el marcador.')) socket.emit('host:close');
+    };
+  });
+  socket.on('room:closed', () => {
+    socket.disconnect();
+    document.querySelector('.wrap').innerHTML = '<h1>Sala cerrada</h1><p>Escanea el nuevo código si quieres controlar otra sala.</p>';
+  });
+  socket.on('state', render);
+  socket.on('falseClaim', ({ name }) => toast(`🤥 ${name} gritó ${gameName} sin ganar`));
+
+  const emit = (e, d) => socket.emit(e, d);
+  $('startBtn').onclick = () => emit('host:start');
+  $('pauseBtn').onclick = () => emit(state.status === 'paused' ? 'host:resume' : 'host:pause');
+  $('nextBtn').onclick = () => emit('host:next');
+  $('endBtn').onclick = () => { if (confirm('¿Terminar la ronda sin ganador?')) emit('host:end'); };
+  const syncMode = setupModePickers(socket);
+  $('speedSeg').onclick = (e) => e.target.dataset.s && emit('host:settings', { interval: +e.target.dataset.s });
+  $('easySeg').onclick = (e) => e.target.dataset.e && emit('host:settings', { easy: e.target.dataset.e === '1' });
+  $('players').onclick = (e) => {
+    const id = e.target.dataset.kick;
+    if (id && confirm('¿Sacar a este jugador?')) emit('host:kick', { playerId: id });
+  };
+
+  const segOn = (el, a, v) => el.querySelectorAll('button').forEach((b) => b.classList.toggle('on', b.dataset[a] === String(v)));
+
+  function render(s) {
+    state = s;
+    showNextRound(s);
+    const st = s.status, active = st === 'playing' || st === 'paused', done = st === 'won' || st === 'ended';
+    $('startBtn').classList.toggle('hidden', st !== 'lobby');
+    $('pauseBtn').classList.toggle('hidden', !active);
+    $('nextBtn').classList.toggle('hidden', !active);
+    $('endBtn').classList.toggle('hidden', !active);
+    $('pauseBtn').textContent = st === 'paused' ? '▶ Seguir' : '⏸ Pausar';
+    $('gameOptions').hidden = done;
+    $('modeLabel').textContent = done ? 'Próxima ronda' : 'Para ganar';
+    syncMode(s);
+    segOn($('speedSeg'), 's', s.settings.interval);
+    segOn($('easySeg'), 'e', s.settings.easy ? 1 : 0);
+
+    const n = s.called.length;
+    $('cur').innerHTML = n ? cardHTML(s.called[n - 1]) : '';
+    $('curName').textContent = n ? CARD_BY_ID[s.called[n - 1]].name : (st === 'lobby' ? 'Sala de espera' : '—');
+    const label = { lobby: 'Esperando jugadores', playing: 'Cantando', paused: 'En pausa', won: `¡Ganó ${s.winner?.name || ''}!`, ended: 'Ronda terminada' }[st];
+    $('sub').textContent = `${label} · ${n}/${s.deckSize} ${units} · ${s.modeName}`;
+
+    $('players').innerHTML = s.players.length ? s.players.map((p) =>
+      `<div class="pl"><span>${p.connected ? '🟢' : '⚪'} ${esc(p.name)} · ${p.marks}/24 ${p.wins ? '· 🏆 ' + p.wins : ''}</span>
+       ${done ? (p.ready ? '✓ Listo' : '') : `<button class="x" data-kick="${p.id}">✕</button>`}</div>`).join('') : '<em>Nadie todavía</em>';
+  }
+})();
+</script>
+</body>
+</html>

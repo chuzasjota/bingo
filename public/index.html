@@ -1,0 +1,308 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
+<meta name="theme-color" content="#e8453c">
+<title>Bingo · Mi tabla</title>
+<link rel="stylesheet" href="style.css">
+<style>
+  body { height: 100dvh; display: flex; flex-direction: column; overscroll-behavior: none; }
+  .wrap { flex: 1; display: flex; flex-direction: column; align-items: center; padding: 10px 10px calc(10px + env(safe-area-inset-bottom)); gap: 10px; }
+
+  /* Entrar */
+  #join { width: 100%; max-width: 420px; margin-top: 4vh; text-align: center; }
+  #join h1 { font-size: 52px; color: var(--rojo); text-shadow: 3px 3px 0 var(--ink); -webkit-text-stroke: 1.5px var(--ink); }
+  #join p { font-weight: 800; }
+  .field { display: block; width: 100%; font-size: 22px; padding: .55em .7em; border: 3px solid var(--ink); border-radius: 14px; margin: 8px 0 14px; font-family: inherit; font-weight: 800; text-align: center; background: #fff; }
+  #codeIn { text-transform: uppercase; letter-spacing: 6px; }
+  #joinBtn { width: 100%; font-size: 28px; }
+  .err { color: var(--rojo); font-weight: 800; min-height: 1.3em; }
+  .fan { display: flex; justify-content: center; margin: 14px 0 6px; }
+  .fan div { width: 70px; margin: 0 -10px; }
+  .fan div:nth-child(1) { transform: rotate(-14deg) translateY(8px); }
+  .fan div:nth-child(3) { transform: rotate(14deg) translateY(8px); }
+
+  /* Jugar */
+  body:has(#play:not(.hidden)) .picado,
+  body:has(#play:not(.hidden)) .picado span { height: 10px; flex-shrink: 0; }
+  body:has(#play:not(.hidden)) .wrap { padding: 3px max(4px, env(safe-area-inset-right)) max(10px, env(safe-area-inset-bottom)) max(4px, env(safe-area-inset-left)); }
+  #play { flex: 1; width: 100%; display: flex; flex-direction: column; align-items: center; gap: 6px; }
+  .top { width: calc(100% - 8px); max-width: 560px; display: flex; justify-content: space-between; align-items: center; font-weight: 800; font-size: 14px; }
+  .top .me { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; margin-right: 6px; font-family: var(--display); font-size: 20px; }
+  .nowbar { width: 100%; max-width: 560px; display: flex; gap: 10px; align-items: center; background: #fff; border: 3px solid var(--ink); border-radius: 16px; padding: 3px 8px; box-shadow: 0 2px 0 var(--ink); }
+  .nowbar .cur { flex: 0 0 clamp(28px, 4.8dvh, 54px); }
+  .nowbar .cur:empty, .nowbar .prev:empty, .msg:empty { display: none; }
+  .nowbar:has(.cur:empty) { text-align: center; }
+  .nowbar .cur.flip { animation: flip .45s ease-out; }
+  @keyframes flip { from { transform: rotateY(90deg); } }
+  .nowbar .txt { flex: 1; min-width: 0; }
+  .nowbar .name { font-family: var(--display); font-size: 22px; line-height: 1.1; }
+  .nowbar .sub { font-size: 13px; font-weight: 800; opacity: .7; }
+  .nowbar .prev { display: flex; gap: 4px; }
+  .nowbar .prev div { width: 28px; opacity: .55; }
+  /* Aprovechar el ancho del celular y reservar espacio para los controles. */
+  .board-space {
+    flex: 1; width: 100%; min-height: min(100vw, 340px);
+    display: grid; place-items: center; container-type: size;
+  }
+  .tabla {
+    --board-width: min(85cqw, 560px, 85cqh);
+    width: var(--board-width);
+    height: min(100cqh, calc((var(--board-width) - 17px) * 1003 / 560 + 17px));
+    grid-template-rows: repeat(4, minmax(0, 1fr));
+    gap: 3px; padding: 4px; border-radius: 8px;
+  }
+  .tabla .cell { min-height: 0; }
+  .actions { width: min(96vw, 560px); display: flex; gap: 8px; }
+  #bingoBtn { flex: 1; font-size: clamp(26px, 4.5dvh, 36px); line-height: 1.15; padding: .2em; min-height: 48px; }
+  #bingoBtn:disabled { font-size: clamp(18px, 5.6vw, 28px); }
+  #bingoBtn.pulse { animation: pulse 1s ease-in-out infinite; }
+  @keyframes pulse { 50% { transform: scale(1.04); background: #ff5b2e; } }
+  #rerollBtn { flex: 1; font-size: clamp(14px, 3.8vw, 16px); padding: .25em; }
+  .msg { font-weight: 800; text-align: center; }
+  #toast { top: 44px; bottom: auto; transform: translate(-50%, -220%); }
+  #toast.show { transform: translate(-50%, 0); }
+  #banner { position: fixed; top: 0; left: 0; right: 0; background: var(--azul); color: #fff; text-align: center; font-weight: 800; padding: 6px; z-index: 70; }
+
+  #choices { display: grid; gap: 12px; margin: 18px auto; max-width: 340px; }
+  #choices .btn { color: var(--ink); }
+  #choices [aria-pressed="true"] { background: var(--verde); color: white; outline: 2px solid white; }
+  #choices [aria-pressed="true"]::before { content: '✓ '; }
+  #result .box { max-height: 100%; overflow: auto; text-align: center; color: #fff; padding: 20px; }
+  #result h2 { font-size: 64px; color: var(--amarillo); text-shadow: 4px 4px 0 var(--ink); -webkit-text-stroke: 2px var(--ink); }
+  #result p { font-size: 22px; font-weight: 800; }
+</style>
+</head>
+<body class="bingo">
+<div class="picado" id="picado"></div>
+<div id="banner" class="hidden">Reconectando…</div>
+
+<div class="wrap">
+  <section id="join">
+    <h1>¡Bingo!</h1>
+    <div class="fan" id="fan"></div>
+    <p>¿Cómo te llamas?</p>
+    <input class="field" id="nameIn" maxlength="18" autocomplete="nickname" placeholder="Tu nombre">
+    <div id="codeBox">
+      <p>Código de la sala (sale en la tele)</p>
+      <input class="field" id="codeIn" maxlength="4" autocomplete="off" placeholder="ABCD">
+    </div>
+    <div class="err" id="err"></div>
+    <button class="btn primary" id="joinBtn">¡A jugar!</button>
+  </section>
+
+  <section id="play" class="hidden">
+    <div class="top"><span class="me" id="meName"></span><span id="modeTxt"></span></div>
+    <div class="nowbar">
+      <div class="cur" id="cur"></div>
+      <div class="txt"><div class="name" id="curName">Esperando…</div><div class="sub" id="curSub"></div></div>
+      <div class="prev" id="prev"></div>
+    </div>
+    <div class="board-space"><div class="tabla" id="tabla"></div></div>
+    <div class="msg" id="msg"></div>
+    <div class="actions">
+      <button class="btn small" id="rerollBtn">🔄 Cambiar de tabla</button>
+      <button class="btn primary" id="bingoBtn">¡BINGO!</button>
+    </div>
+  </section>
+</div>
+
+<div class="overlay" id="result">
+  <div class="box">
+    <h2 id="resTitle"></h2>
+    <p id="resText"></p>
+    <div id="choices">
+      <button class="btn" data-choice="keep">Conservar mi tabla</button>
+      <button class="btn" data-choice="new">Cambiar mi tabla</button>
+    </div>
+    <div id="nextRound" hidden></div>
+    <small>Si no eliges, conservas tu tabla.</small>
+  </div>
+</div>
+
+<script src="/socket.io/socket.io.js"></script>
+<script src="bingo.js"></script>
+<script src="common.js?v=bingo"></script>
+<script>
+(() => {
+  const $ = (id) => document.getElementById(id);
+  papelPicado($('picado'));
+  $('fan').innerHTML = [1, 23, 48].map((id) => `<div>${cardHTML(id)}</div>`).join('');
+
+  const params = new URLSearchParams(location.search);
+  let code = (params.get('sala') || '').toUpperCase();
+  if (code) { $('codeIn').value = code; $('codeBox').classList.add('hidden'); }
+  try { $('nameIn').value = localStorage.getItem('bingo-name') || ''; } catch {}
+
+  const socket = io();
+  let me = null, state = null, joined = false, lastN = -1, lastStatus = null;
+  const pidKey = () => 'bingo-pid-' + code;
+
+  function join(auto) {
+    const name = $('nameIn').value.trim();
+    code = ($('codeIn').value || code).trim().toUpperCase();
+    let playerId = null;
+    try { playerId = localStorage.getItem(pidKey()); } catch {}
+    if (!auto && !name && !playerId) { $('err').textContent = 'Escribe tu nombre 🙂'; return; }
+    if (!code) { $('err').textContent = 'Falta el código de la sala.'; $('codeBox').classList.remove('hidden'); return; }
+    socket.emit('player:join', { code, name, playerId }, (res) => {
+      if (!res.ok) {
+        if (auto) {
+          if (joined) {
+            joined = false;
+            $('play').classList.add('hidden'); $('join').classList.remove('hidden');
+            $('codeBox').classList.remove('hidden');
+            $('err').textContent = res.error;
+          }
+          return;
+        }
+        $('err').textContent = res.error; $('codeBox').classList.remove('hidden'); return;
+      }
+      try { localStorage.setItem(pidKey(), res.playerId); localStorage.setItem('bingo-name', res.me.name); } catch {}
+      joined = true;
+      history.replaceState(null, '', '?sala=' + code);
+      $('join').classList.add('hidden');
+      $('play').classList.remove('hidden');
+      me = res.me; render(res.state);
+      keepAwake();
+    });
+  }
+  $('joinBtn').onclick = () => join(false);
+  $('nameIn').onkeydown = (e) => { if (e.key === 'Enter') join(false); };
+
+  socket.on('connect', () => {
+    $('banner').classList.add('hidden');
+    // Si ya estabas en esta sala, vuelves directo con tu misma tabla.
+    let pid = null; try { pid = code && localStorage.getItem(pidKey()); } catch {}
+    if (joined || pid) join(true);
+  });
+  socket.on('disconnect', () => { if (joined) $('banner').classList.remove('hidden'); });
+  socket.on('state', render);
+  socket.on('me', (m) => { me = m; drawTabla(); });
+  socket.on('room:closed', () => {
+    try { localStorage.removeItem(pidKey()); } catch {}
+    location.replace('/?cerrada=1');
+  });
+  if (params.has('cerrada')) $('err').textContent = 'El anfitrión cerró la sala.';
+  socket.on('kicked', () => {
+    try { localStorage.removeItem(pidKey()); } catch {}
+    joined = false; me = null;
+    $('play').classList.add('hidden'); $('join').classList.remove('hidden');
+    $('err').textContent = 'Te sacaron de la sala.';
+  });
+  socket.on('falseClaim', ({ name }) => { if (me && name !== me.name) toast(`🤥 ${name} gritó ${gameName}… ¡pero no!`); });
+
+  $('tabla').onclick = (e) => {
+    const cell = e.target.closest('.cell');
+    if (!cell || !state || !['playing', 'paused'].includes(state.status)) return;
+    const id = +cell.dataset.id;
+    socket.emit('player:mark', { cardId: id }, (res) => {
+      if (res.ok) { me.marks = res.marks; drawTabla(); if (navigator.vibrate) navigator.vibrate(15); }
+      else if (res.reason === 'not-called') {
+        cell.classList.remove('shake'); void cell.offsetWidth; cell.classList.add('shake');
+        toast(`${CARD_BY_ID[id].name} todavía no sale 😉`, 1600);
+      }
+    });
+  };
+
+  $('bingoBtn').onclick = () => {
+    socket.emit('player:claim', null, (res) => {
+      if (res.ok) return;
+      if (res.reason === 'bad') { toast(`Todavía no tienes ${gameName}. ¡Revisa tus marcas!`, 3000); if (navigator.vibrate) navigator.vibrate([60, 60, 60]); }
+    });
+  };
+  $('choices').onclick = (e) => {
+    const choice = e.target.dataset.choice;
+    if (choice && socket.connected) socket.emit('player:choice', { choice, round: state.round });
+  };
+  $('rerollBtn').onclick = () => socket.emit('player:reroll');
+
+  function drawTabla() {
+    if (!me) return;
+    const hint = state && state.settings.easy ? new Set(state.called) : null;
+    for (const button of $('choices').children) {
+      button.setAttribute('aria-pressed', String(button.dataset.choice === me.choice));
+    }
+    const board = $('tabla');
+    const key = me.tabla.join(',');
+    if (board.dataset.cards !== key) {
+      board.innerHTML = tablaHTML(me.tabla, me.marks);
+      board.dataset.cards = key;
+    }
+    for (const cell of board.children) {
+      const id = Number(cell.dataset.id);
+      const marked = me.marks.includes(id);
+      if (cell.classList.contains('marked') !== marked) {
+        cell.classList.toggle('marked', marked);
+        cell.setAttribute('aria-pressed', String(marked));
+      }
+      cell.classList.toggle('hint', !marked && !!hint?.has(id));
+    }
+    $('meName').textContent = '🎱 ' + me.name;
+    // ¿Ya tienes con qué ganar? El botón late.
+    $('bingoBtn').classList.toggle('pulse', !!state && ['playing', 'paused'].includes(state.status) && hasWin());
+  }
+
+  function hasWin() {
+    return !!BINGO.winningPattern(state.settings.mode, me.tabla, new Set(me.marks));
+  }
+
+  function render(s) {
+    if (!s) return;
+    state = s;
+    showNextRound(s);
+    const n = s.called.length;
+    const active = ['playing', 'paused'].includes(s.status);
+    $('modeTxt').textContent = s.modeName;
+    $('rerollBtn').classList.toggle('hidden', s.status !== 'lobby');
+    $('bingoBtn').disabled = !active;
+
+    if (n === 0) {
+      $('cur').innerHTML = '';
+      $('curName').textContent = s.status === 'lobby' ? 'Esperando que empiece…' : '¡Se va y se corre…!';
+      $('curSub').textContent = s.status === 'lobby' ? `${s.players.length} jugando · Puedes cambiar de tabla` : '';
+      $('prev').innerHTML = '';
+    } else {
+      const id = s.called[n - 1];
+      if (n !== lastN) $('cur').innerHTML = `<div class="flip">${cardHTML(id)}</div>`;
+      $('curName').textContent = CARD_BY_ID[id].name;
+      $('curSub').textContent = `Bola ${n} de ${s.deckSize}` + (s.status === 'paused' ? ' · en pausa' : '');
+      if (n !== lastN) $('prev').innerHTML = s.called.slice(Math.max(0, n - 3), n - 1).reverse().map((p) => `<div>${cardHTML(p)}</div>`).join('');
+      if (n > lastN && me && me.tabla.includes(id) && navigator.vibrate) navigator.vibrate(40);
+    }
+    lastN = n;
+    $('msg').textContent = s.status === 'paused' ? '⏸ El juego está en pausa' : '';
+
+    // Resultado
+    const done = s.status === 'won' || s.status === 'ended';
+    $('result').classList.toggle('show', done);
+    if (done && lastStatus !== s.status) {
+      const w = s.winner;
+      if (w && me && w.playerId === me.id) {
+        $('resTitle').textContent = '¡GANASTE!';
+        $('resText').textContent = `¡${gameName} en ${w.cardCount} ${units}! 🎉`;
+        confetti($('result'));
+        if (navigator.vibrate) navigator.vibrate([100, 50, 100, 50, 300]);
+      } else if (w) {
+        $('resTitle').textContent = `¡${gameName}!`;
+        $('resText').textContent = `Ganó ${w.name}. ¡A la próxima!`;
+      } else {
+        $('resTitle').textContent = 'Fin de la ronda';
+        $('resText').textContent = 'Elige tu tabla para la próxima ronda.';
+      }
+    }
+    lastStatus = s.status;
+    drawTabla();
+  }
+
+  // Que la pantalla no se apague mientras juegas
+  let lock = null;
+  async function keepAwake() {
+    try { if ('wakeLock' in navigator && !lock) { lock = await navigator.wakeLock.request('screen'); lock.onrelease = () => (lock = null); } } catch {}
+  }
+  document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible' && joined) keepAwake(); });
+})();
+</script>
+</body>
+</html>

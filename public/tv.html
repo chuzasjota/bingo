@@ -1,0 +1,408 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Bingo · Cantor</title>
+<link rel="stylesheet" href="style.css?v=3">
+<style>
+  body { overflow: hidden; font-size: clamp(14px, 1.6vh, 22px); }
+  header { display: flex; align-items: center; justify-content: space-between; padding: 1vh 2.5vw 0; }
+  header h1 { font-size: 6vh; color: var(--rojo); text-shadow: 3px 3px 0 var(--ink); -webkit-text-stroke: 1.5px var(--ink); }
+  .roomtag { font-family: var(--display); font-size: 3vh; }
+  .roomtag b { background: var(--ink); color: #fff; padding: .05em .45em; border-radius: 10px; letter-spacing: 4px; }
+  main { height: calc(100vh - 34px - 8vh); padding: 1.5vh 2.5vw; overflow: hidden; }
+  .panel { background: #fff; border: 3px solid var(--ink); border-radius: 22px; box-shadow: 0 6px 0 var(--ink); padding: 2.2vh 2vw; }
+
+  /* Lobby */
+  #lobby { display: grid; grid-template-columns: auto 1fr; gap: 2.5vw; height: 100%; }
+  .join { display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center; gap: 1.2vh; }
+  .join h2 { font-size: 4.2vh; }
+  .join img { width: 42vh; height: 42vh; image-rendering: pixelated; }
+  .join .url { font-weight: 800; font-size: 2.3vh; word-break: break-all; max-width: 44vh; }
+  .join .bigcode { font-family: var(--display); font-size: 7vh; letter-spacing: 1vh; color: var(--rojo); line-height: 1; }
+  .side { display: flex; flex-direction: column; gap: 2vh; min-height: 0; }
+  .side h3 { font-size: 2.8vh; margin-bottom: 1vh; }
+  .opts { display: grid; gap: 1.2vh; }
+  .opt { display: flex; gap: 1vw; align-items: center; flex-wrap: wrap; }
+  .opt > label { font-weight: 800; min-width: 9em; }
+  .players { flex: 1; overflow: auto; display: flex; flex-wrap: wrap; align-content: flex-start; gap: 1vh .8vw; }
+  .players .chip { font-size: 2.3vh; }
+  .empty { opacity: .6; font-style: italic; }
+  #startBtn { font-size: 4.5vh; padding: .35em 1em; align-self: flex-start; }
+
+  /* Juego */
+  #game { display: grid; grid-template-columns: auto 1fr; gap: 2.5vw; height: 100%; }
+  .now { display: flex; flex-direction: column; align-items: center; gap: 1.2vh; width: 44vh; }
+  .now .big { width: 33.5vh; position: relative; }
+  .now .big.flip { animation: flip .5s ease-out; }
+  @keyframes flip { from { transform: rotateY(90deg) scale(.9); } }
+  .count { font-family: var(--display); font-size: 2.6vh; }
+  .waiting { width: 40vh; aspect-ratio: 100/150; border: 4px dashed var(--ink); border-radius: 16px; display: grid; place-items: center; text-align: center; font-family: var(--display); font-size: 4vh; padding: 2vh; }
+  .right { display: flex; flex-direction: column; gap: 1.4vh; min-width: 0; min-height: 0; }
+  .toprow { display: flex; align-items: center; justify-content: space-between; gap: 1vw; }
+  .mode { font-family: var(--display); font-size: 3vh; }
+  .mini-qr { display: flex; align-items: center; gap: .8vw; font-weight: 800; font-size: 1.8vh; text-align: right; }
+  .mini-qr img { width: 11vh; height: 11vh; border: 2px solid var(--ink); border-radius: 8px; background: #fff; }
+  .board { display: grid; grid-template-columns: repeat(9, 1fr); gap: .6vh; align-content: start; max-width: 46vh; }
+  .board .m { opacity: .16; transition: opacity .3s; position: relative; }
+  .board .m.on { opacity: 1; }
+  .board .m.last { outline: 3px solid var(--rojo); border-radius: 6px; }
+  .strip { display: flex; flex-wrap: wrap; gap: .8vh .6vw; }
+  .strip .chip { font-size: 2vh; }
+  .strip .bar { width: 4.5em; height: .55em; background: #eee; border-radius: 99px; overflow: hidden; border: 1px solid var(--ink); }
+  .strip .bar i { display: block; height: 100%; background: var(--verde); }
+  .controls { display: flex; gap: .8vw; flex-wrap: wrap; margin-top: auto; align-items: center; }
+  .controls .btn { font-size: 2.2vh; }
+  .paused-badge { font-family: var(--display); font-size: 3vh; color: #fff; background: var(--azul); padding: .1em .6em; border-radius: 10px; border: 3px solid var(--ink); }
+
+  /* Ganador */
+  #winner .nextMode { font-size: 2.5vh; font-weight: 800; }
+  #winner .box { max-height: 100%; overflow-y: auto; padding: 1.5vh; text-align: center; color: #fff; display: flex; flex-direction: column; align-items: center; gap: 1.2vh; }
+  #winner h2 { font-size: 11vh; color: var(--amarillo); text-shadow: 5px 5px 0 var(--ink); -webkit-text-stroke: 2px var(--ink); animation: pop .6s cubic-bezier(.2,1.6,.4,1); }
+  @keyframes pop { from { transform: scale(.2) rotate(-12deg); } }
+  #winner .who { font-family: var(--display); font-size: 5vh; }
+  #winner .tabla { width: 24vh; }
+  #winner .chip { color: var(--ink); font-size: 2.2vh; }
+  #winner .score { display: flex; gap: .8vw; flex-wrap: wrap; justify-content: center; }
+  #winner .btns { display: flex; flex-wrap: wrap; justify-content: center; gap: 1vw; }
+  #winner .btn { font-size: 2.4vh; }
+
+  #ctrlBox .box { background: #fff; border: 3px solid var(--ink); border-radius: 22px; padding: 3vh; text-align: center; }
+  #ctrlBox img { width: 40vh; height: 40vh; }
+  #voiceBtn { position: fixed; right: 2vw; bottom: 2vh; z-index: 40; font-size: 2.4vh; }
+</style>
+</head>
+<body class="bingo">
+<div class="picado" id="picado"></div>
+<header>
+  <h1>¡Bingo!</h1>
+  <button class="btn small primary closeRoom">Cerrar sala</button>
+  <div class="roomtag">Sala <b id="code">····</b></div>
+</header>
+
+<main>
+  <!-- Sala de espera -->
+  <section id="lobby" class="hidden">
+    <div class="panel join">
+      <h2>¡Únete con tu celular!</h2>
+      <img id="qr" alt="Código QR para unirse">
+      <div class="url" id="url"></div>
+      <div>o entra y escribe el código</div>
+      <div class="bigcode" id="code2"></div>
+    </div>
+    <div class="side">
+      <div class="panel">
+        <h3>Cómo se juega</h3>
+        <div class="opts">
+          <div class="opt"><label>Para ganar:</label>
+            <select class="modePicker" aria-label="Modalidad de juego"></select>
+          </div>
+          <div class="opt"><label>Velocidad:</label>
+            <div class="seg" id="speedSeg">
+              <button data-s="3">Muy rápido (3 s)</button>
+              <button data-s="5">Rápido (5 s)</button>
+              <button data-s="7">Normal (7 s)</button>
+            </div>
+          </div>
+          <div class="opt">
+            <label for="voices">Voz del cantor</label>
+            <select id="voices" style="max-width:27vw;font:inherit;padding:.3em;border-radius:8px"></select>
+            <button class="btn small" id="preview">Probar voz</button>
+          </div>
+          <div class="opt"><label>Modo fácil:</label>
+            <div class="seg" id="easySeg"><button data-e="1">Sí, que brillen</button><button data-e="0">No</button></div>
+            <small>En modo fácil, las bolas que ya salieron brillan en el celular.</small>
+          </div>
+        </div>
+      </div>
+      <div class="panel" style="flex:1; display:flex; flex-direction:column; min-height:0">
+        <h3>Jugadores <span id="pcount"></span></h3>
+        <div class="players" id="lobbyPlayers"></div>
+      </div>
+      <div style="display:flex; gap:1vw; align-items:center">
+        <button class="btn primary" id="startBtn" disabled>¡Empezar!</button>
+        <button class="btn small" id="ctrlBtn1">📱 Controlar desde un celular</button>
+        <button class="btn small" id="newRoomBtn">Nueva sala</button>
+      </div>
+    </div>
+  </section>
+
+  <!-- Juego -->
+  <section id="game" class="hidden">
+    <div class="now">
+      <div class="count" id="count"></div>
+      <div id="bigWrap"></div>
+    </div>
+    <div class="right">
+      <div class="toprow">
+        <div class="mode" id="modeLabel"></div>
+        <div class="mini-qr"><span>¿Llegaste tarde?<br>Escanea y juega</span><img id="qrMini" alt=""></div>
+      </div>
+      <div class="board" id="board"></div>
+      <div class="strip" id="strip"></div>
+      <div class="controls">
+        <button class="btn" id="pauseBtn">⏸ Pausar</button>
+        <button class="btn" id="nextBtn">⏭ Siguiente bola</button>
+        <div class="seg" id="speedSeg2">
+          <button data-s="3">3 s</button><button data-s="5">5 s</button><button data-s="7">7 s</button>
+        </div>
+        <button class="btn small" id="ctrlBtn2">📱 Control</button>
+        <button class="btn small" id="endBtn">Terminar ronda</button>
+        <span class="paused-badge hidden" id="pausedBadge">EN PAUSA</span>
+      </div>
+    </div>
+  </section>
+</main>
+
+<div class="overlay" id="winner">
+  <div class="box">
+    <h2 id="winTitle">¡BINGO!</h2>
+    <div class="who" id="winWho"></div>
+    <div class="tabla" id="winTabla"></div>
+    <div class="score" id="score"></div>
+    <label class="nextMode">Próxima ronda
+      <select class="modePicker"></select>
+    </label>
+    <div id="nextRound" hidden></div>
+    <div class="btns">
+      <button class="btn primary closeRoom">Cerrar sala</button>
+    </div>
+  </div>
+</div>
+
+<div class="overlay" id="ctrlBox">
+  <div class="box">
+    <h3 style="font-size:3.5vh">Control remoto</h3>
+    <p>Escanéalo con el celular de quien va a manejar el juego.<br>No lo compartas con los jugadores 😉</p>
+    <img id="ctrlQr" alt="QR del control"><br><br>
+    <button class="btn" id="ctrlClose">Cerrar</button>
+  </div>
+</div>
+
+<button class="btn yellow hidden" id="voiceBtn">🔊 Activar la voz</button>
+
+<script src="/socket.io/socket.io.js"></script>
+<script src="bingo.js"></script>
+<script src="common.js?v=bingo"></script>
+<script>
+(() => {
+  const $ = (id) => document.getElementById(id);
+  papelPicado($('picado'));
+  window.addEventListener('resize', () => papelPicado($('picado')));
+
+  const socket = io();
+  const hostStorage = 'bingo-host';
+  let state = null, base = location.origin, hostKey = null;
+  let lastCalledCount = -1, lastRound = -1, lastStatus = null, voiceOk = false;
+
+  // ---------- Voz ----------
+  const synth = window.speechSynthesis;
+  let voice = null;
+  const voices = $('voices');
+  let preferred = '';
+  try { preferred = localStorage.getItem('bingo-voice') || ''; } catch {}
+  function voiceScore(v) {
+    const quality = /natural|premium|enhanced|neural|mejorada/i.test(v.name);
+    return (quality ? 4 : 0) + (/^es[-_]mx/i.test(v.lang) ? 2 : 0);
+  }
+  function pickVoice() {
+    const list = synth.getVoices().filter(v => /^es([-_]|$)/i.test(v.lang))
+      .sort((a,b) => voiceScore(b) - voiceScore(a));
+    voices.replaceChildren(new Option(list.length ? 'Automática · ' + list[0].name : 'Automática', ''));
+    for (const v of list) voices.add(new Option(v.name + ' · ' + v.lang, v.voiceURI));
+    voice = list.find(v => v.voiceURI === preferred) || list[0] || null;
+    voices.value = voice?.voiceURI === preferred ? preferred : '';
+  }
+  if (synth) {
+    pickVoice();
+    synth.onvoiceschanged = pickVoice;
+    voices.onchange = () => {
+      preferred = voices.value;
+      try { localStorage.setItem('bingo-voice', preferred); } catch {}
+      pickVoice();
+    };
+    $('preview').onclick = () => { unlockVoice(); speak(announcement(CARD_BY_ID[1])); };
+  } else {
+    voices.parentElement.textContent = 'Este navegador no admite voz.';
+  }
+  function announcement(card) {
+    return card.letter + ', ' + card.id;
+  }
+  function speak(text, rate = 0.95) {
+    if (!synth || !voiceOk) return;
+    synth.cancel();
+    const u = new SpeechSynthesisUtterance(text);
+    u.lang = voice ? voice.lang : 'es-MX';
+    if (voice) u.voice = voice;
+    u.rate = rate; u.pitch = 1;
+    u.onerror = e => {
+      if (!['canceled', 'interrupted'].includes(e.error)) toast('No se pudo reproducir la voz. Prueba otra voz.');
+    };
+    synth.speak(u);
+  }
+  function unlockVoice() {
+    voiceOk = true;
+    $('voiceBtn').classList.add('hidden');
+    if (synth) { const u = new SpeechSynthesisUtterance(' '); u.volume = 0; synth.speak(u); }
+  }
+  $('voiceBtn').onclick = () => { unlockVoice(); speak('¡Listo! La voz está activada.'); };
+
+  // ---------- Conexión ----------
+  const saved = () => { try { return JSON.parse(localStorage.getItem(hostStorage) || 'null'); } catch { return null; } };
+  const save = (v) => { try { localStorage.setItem(hostStorage, JSON.stringify(v)); } catch {} };
+
+  function onHosted(res) {
+    hostKey = res.hostKey;
+    save({ code: res.code, hostKey: res.hostKey });
+    const join = `${base}/?sala=${res.code}`;
+    $('code').textContent = res.code;
+    $('code2').textContent = res.code;
+    $('url').textContent = join.replace(/^https?:\/\//, '');
+    $('qr').src = $('qrMini').src = '/qr.svg?data=' + encodeURIComponent(join);
+    $('ctrlQr').src = '/qr.svg?data=' + encodeURIComponent(`${base}/control.html?sala=${res.code}&key=${res.hostKey}`);
+    render(res.state);
+  }
+  function createRoom() { socket.emit('host:create', null, onHosted); }
+
+  socket.on('connect', async () => {
+    base = await publicBase();
+    const s = saved();
+    if (s) socket.emit('host:attach', s, (res) => (res.ok ? onHosted(res) : createRoom()));
+    else createRoom();
+  });
+  document.querySelectorAll('.closeRoom').forEach(btn => {
+    btn.onclick = () => {
+      if (confirm('¿Cerrar la sala para todos? Se perderán las tablas y el marcador.')) socket.emit('host:close');
+    };
+  });
+  socket.on('room:closed', () => {
+    socket.disconnect();
+    if (synth) synth.cancel();
+    save(null);
+    document.body.innerHTML = `<main style="text-align:center;padding-top:30vh"><h1>Sala cerrada</h1><a class="btn green" href="/tv.html">Crear otra sala</a></main>`;
+  });
+  socket.on('state', render);
+  socket.on('falseClaim', ({ name }) => {
+    toast(`🤥 ¡${name} gritó ${gameName}… pero todavía no!`, 3500);
+    speak(`¡Uy! ${name}, todavía no es ${gameName}.`);
+  });
+
+  // ---------- Acciones ----------
+  const emit = (ev, data) => socket.emit(ev, data);
+  $('startBtn').onclick = () => { unlockVoice(); emit('host:start'); };
+  $('pauseBtn').onclick = () => { unlockVoice(); emit(state.status === 'paused' ? 'host:resume' : 'host:pause'); };
+  $('nextBtn').onclick = () => { unlockVoice(); emit('host:next'); };
+  $('endBtn').onclick = () => { if (confirm('¿Terminar esta ronda sin ganador?')) emit('host:end'); };
+  $('newRoomBtn').onclick = () => { if (confirm('¿Crear una sala nueva? Los jugadores tendrán que volver a entrar.')) { localStorage.removeItem(hostStorage); location.reload(); } };
+  const showCtrl = () => $('ctrlBox').classList.add('show');
+  $('ctrlBtn1').onclick = showCtrl; $('ctrlBtn2').onclick = showCtrl;
+  $('ctrlClose').onclick = () => $('ctrlBox').classList.remove('show');
+
+  const syncMode = setupModePickers(socket);
+  const speedClick = (e) => { const s = e.target.dataset.s; if (s) emit('host:settings', { interval: +s }); };
+  $('speedSeg').onclick = speedClick; $('speedSeg2').onclick = speedClick;
+  $('easySeg').onclick = (e) => { if (e.target.dataset.e) emit('host:settings', { easy: e.target.dataset.e === '1' }); };
+
+  document.addEventListener('keydown', (e) => {
+    if (!state) return;
+    if (e.code === 'Space' && ['playing', 'paused'].includes(state.status)) { e.preventDefault(); $('pauseBtn').click(); }
+    if (e.code === 'ArrowRight') $('nextBtn').click();
+  });
+
+  // ---------- Pintar ----------
+  function segOn(el, attr, val) {
+    el.querySelectorAll('button').forEach((b) => b.classList.toggle('on', b.dataset[attr] === String(val)));
+  }
+
+  function render(s) {
+    if (!s) return;
+    const prev = state;
+    state = s;
+    showNextRound(s);
+    const inGame = ['playing', 'paused', 'won', 'ended'].includes(s.status);
+    $('lobby').classList.toggle('hidden', inGame);
+    $('game').classList.toggle('hidden', !inGame);
+
+    syncMode(s);
+    segOn($('speedSeg'), 's', s.settings.interval);
+    segOn($('speedSeg2'), 's', s.settings.interval);
+    segOn($('easySeg'), 'e', s.settings.easy ? 1 : 0);
+
+    // Jugadores (sala de espera)
+    $('pcount').textContent = s.players.length ? `(${s.players.length})` : '';
+    $('lobbyPlayers').innerHTML = s.players.length
+      ? s.players.map((p) => `<span class="chip ${p.connected ? '' : 'off'}">🎱 ${esc(p.name)}</span>`).join('')
+      : '<span class="empty">Todavía no entra nadie… ¡escaneen el código!</span>';
+    $('startBtn').disabled = s.players.length === 0;
+
+    if (inGame) renderGame(s, prev);
+
+    // Ganador
+    const showWin = s.status === 'won' || s.status === 'ended';
+    $('winner').classList.toggle('show', showWin);
+    if (showWin) renderWinner(s, lastStatus !== s.status);
+    if (inGame && !voiceOk && s.status === 'playing') $('voiceBtn').classList.remove('hidden');
+    lastStatus = s.status;
+  }
+
+  function renderGame(s, prev) {
+    const called = s.called;
+    const n = called.length;
+    $('modeLabel').textContent = `Se juega: ${s.modeName}`;
+    $('count').textContent = n ? `Bola ${n} de ${s.deckSize}` : `Ronda ${s.round}`;
+    $('pausedBadge').classList.toggle('hidden', s.status !== 'paused');
+    $('pauseBtn').textContent = s.status === 'paused' ? '▶ Seguir' : '⏸ Pausar';
+
+    const newRound = s.round !== lastRound;
+    if (newRound) { lastRound = s.round; lastCalledCount = 0; }
+
+    if (n === 0) {
+      $('bigWrap').innerHTML = `<div class="waiting">¡Se va y se corre…!</div>`;
+    } else {
+      const id = called[n - 1];
+      const c = CARD_BY_ID[id];
+      if (n !== lastCalledCount) $('bigWrap').innerHTML = `<div class="big flip">${cardHTML(id)}</div>`;
+      if (n > lastCalledCount) speak(announcement(c));
+    }
+    lastCalledCount = n;
+
+    const on = new Set(called);
+    const last = called[n - 1];
+    const board = $('board');
+    if (!board.children.length) board.innerHTML = CARDS.map((c) => `<div class="m" data-id="${c.id}">${cardHTML(c.id)}</div>`).join('');
+    for (const el of board.children) {
+      const id = +el.dataset.id;
+      el.classList.toggle('on', on.has(id));
+      el.classList.toggle('last', id === last);
+    }
+
+    // Jugadores con avance
+    $('strip').innerHTML = s.players.map((p) => {
+      const pct = Math.round((p.marks / 24) * 100);
+      return `<span class="chip ${p.connected ? '' : 'off'}">${esc(p.name)}
+        <span class="bar"><i style="width:${pct}%"></i></span>${p.wins ? `<span class="wins">🏆 ${p.wins}</span>` : ''}</span>`;
+    }).join('');
+  }
+
+  function renderWinner(s, isNew) {
+    const w = s.winner;
+    if (w) {
+      $('winTitle').textContent = `¡${gameName.toUpperCase()}!`;
+      $('winWho').textContent = `🎉 ¡Ganó ${w.name}! (en ${w.cardCount} ${units})`;
+      $('winTabla').className = 'tabla';
+      $('winTabla').innerHTML = tablaHTML(w.tabla, w.marks, { pattern: w.pattern });
+      if (isNew) { confetti($('winner')); speak(`¡${gameName}! ¡Ganó ${w.name}!`, 1); }
+    } else {
+      $('winTitle').textContent = 'Fin de la ronda';
+      $('winWho').textContent = 'Nadie ganó esta vez';
+      $('winTabla').className = '';
+      $('winTabla').innerHTML = '';
+    }
+    const sorted = [...s.players].sort((a, b) => b.wins - a.wins);
+    $('score').innerHTML = sorted.map((p) => `<span class="chip">${esc(p.name)} <span class="wins">🏆 ${p.wins}</span></span>`).join('');
+  }
+})();
+</script>
+</body>
+</html>
