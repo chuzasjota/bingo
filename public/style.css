@@ -1,13 +1,13 @@
 @import url('https://fonts.googleapis.com/css2?family=Lilita+One&family=Nunito:wght@600;800&display=swap');
 
 :root {
-  --ink: #2b1d0e;
-  --paper: #fff4dc;
-  --rojo: #e8453c;
+  --ink: #12244a;
+  --paper: #f3f7ff;
+  --rojo: #c72449;
   --naranja: #ff8a1f;
   --amarillo: #f4bf1d;
-  --verde: #2fae66;
-  --azul: #3a78d4;
+  --verde: #087052;
+  --azul: #2053a5;
   --rosa: #e8458f;
   --display: 'Lilita One', 'Arial Black', system-ui, sans-serif;
 }
@@ -17,27 +17,24 @@ body {
   font-family: 'Nunito', system-ui, sans-serif;
   color: var(--ink);
   background:
-    radial-gradient(circle at 20% 10%, #ffe7b0 0, transparent 40%),
-    radial-gradient(circle at 90% 80%, #ffd6c2 0, transparent 45%),
+    radial-gradient(circle at 20% 10%, #cce7ff 0, transparent 40%),
+    radial-gradient(circle at 90% 80%, #ded9ff 0, transparent 45%),
     var(--paper);
   -webkit-tap-highlight-color: transparent;
 }
 button { font: inherit; color: inherit; cursor: pointer; }
 h1, h2, h3, .display { font-family: var(--display); font-weight: 400; letter-spacing: .5px; margin: 0; }
 
-/* Papel picado */
-.picado { display: flex; height: 34px; overflow: hidden; position: relative; z-index: 2; }
-.picado span {
-  flex: 0 0 70px; height: 34px; margin-right: -6px;
-  clip-path: polygon(0 0, 100% 0, 100% 70%, 85% 100%, 70% 78%, 50% 100%, 30% 78%, 15% 100%, 0 70%);
-  opacity: .92;
+.bingo-stripe {
+  height: 8px; flex-shrink: 0;
+  background: linear-gradient(to right, #2053a5 20%, #b52438 20% 40%, #67379c 40% 60%, #087052 60% 80%, #ad4600 80%);
 }
 
 .board .m, .cell { min-width: 0; }
 
 
 /* Tabla */
-.tabla { display: grid; grid-template-columns: repeat(4, 1fr); gap: 5px; padding: 7px; background: var(--ink); border-radius: 12px; }
+.tabla { display: grid; grid-template: .72fr repeat(5, minmax(0, 1fr)) / repeat(5, 1fr); gap: 3px; padding: 4px; background: var(--ink); border-radius: 12px; }
 .cell { position: relative; padding: 0; border: 0; background: none; border-radius: 6px; touch-action: manipulation; }
 
 .cell.dim { opacity: .35; }
@@ -84,7 +81,7 @@ h1, h2, h3, .display { font-family: var(--display); font-weight: 400; letter-spa
 @keyframes caer { to { top: 110%; transform: rotate(720deg) translateX(40px); } }
 
 .overlay {
-  position: fixed; inset: 0; background: rgba(43,29,14,.82); display: none;
+  position: fixed; inset: 0; background: rgba(18,36,74,.82); display: none;
   align-items: center; justify-content: center; z-index: 50; overflow: hidden;
 }
 .overlay.show { display: flex; }
@@ -119,13 +116,22 @@ h1, h2, h3, .display { font-family: var(--display); font-weight: 400; letter-spa
 .bingo .board .m.on { opacity: 1; }
 .bingo .board .m.last { border-radius: 50%; outline-offset: 2px; }
 .bingo .tabla {
-  grid-template: repeat(5, 1fr) / repeat(5, 1fr);
-  width: min(98cqw, 98cqh, 560px); height: auto; aspect-ratio: 1;
+  width: min(98cqw, 85cqh, 560px); aspect-ratio: 5 / 5.72;
   container-type: inline-size;
 }
-.bingo #winner .tabla { width: 38vh; }
-.bingo .cell { background: white; overflow: hidden; font-size: 8cqw; }
-.bingo .cell .ball { color: var(--tone); background: white; box-shadow: none; }
-.bingo .cell.marked .ball { background: var(--tone); color: white; }
-.bingo .cell::after { display: none; }
-.bingo .cell.free { background: #ffd75a; color: var(--ink); font: 900 4cqw system-ui; opacity: 1; }
+.bingo #winner .tabla { width: 33vh; flex-shrink: 0; }
+.column-title, .tabla .cell {
+  display: grid; place-items: center; border-radius: 6px;
+  font: 900 8cqw/1 system-ui, sans-serif;
+}
+.column-title { background: var(--tone); color: white; }
+.tabla .cell { background: white; color: var(--tone); }
+.tabla .cell.free { background: #ffd75a; color: var(--ink); font-size: 4cqw; opacity: 1; }
+.cell.marked:not(.free)::before {
+  content: ""; position: absolute; inset: 2%; pointer-events: none;
+  background: url("paper.svg") center / contain no-repeat;
+  filter: hue-rotate(var(--paper-hue, 0deg)) drop-shadow(0 1px 1px #12244a44);
+}
+.cell.marked:nth-child(3n)::before { transform: rotate(80deg); }
+.cell.marked:nth-child(3n+1)::before { transform: scaleX(-1) rotate(15deg); }
+.cell.marked span { position: relative; color: var(--ink); text-shadow: 0 0 .12em white; }

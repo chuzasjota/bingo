@@ -1,6 +1,5 @@
 (() => {
   const $ = (id) => document.getElementById(id);
-  papelPicado($('picado'));
   const q = new URLSearchParams(location.search);
   const code = (q.get('sala') || '').toUpperCase();
   let pair = location.hash.slice(1), control;

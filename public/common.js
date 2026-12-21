@@ -9,12 +9,6 @@ function cardHTML(id) {
   return '';
 }
 
-function papelPicado(el) {
-  const colors = ['#e8453c', '#ff8a1f', '#f4bf1d', '#2fae66', '#13a8a0', '#3a78d4', '#8a56d6', '#e8458f'];
-  const n = Math.ceil(window.innerWidth / 70) + 1;
-  el.innerHTML = Array.from({ length: n }, (_, i) => `<span style="background:${colors[i % colors.length]}"></span>`).join('');
-}
-
 function toast(msg, ms = 2600) {
   let t = document.getElementById('toast');
   if (!t) {
@@ -52,12 +46,15 @@ function esc(s) {
 function tablaHTML(tabla, marks, opts = {}) {
   const m = new Set(marks);
   const pat = new Set(opts.pattern || []);
-  return tabla.map((id, i) => {
+  const headers = [...'BINGO'].map(letter =>
+    `<span class="column-title ball-${letter}" aria-hidden="true">${letter}</span>`
+  ).join('');
+  return headers + tabla.map((id, i) => {
     const cls = ['cell'];
     if (m.has(id)) cls.push('marked');
     if (opts.pattern) cls.push(pat.has(i) ? 'win' : 'dim');
     if (id === 0) return `<button disabled class="${cls.join(' ')} free" data-id="0">LIBRE</button>`;
-    return `<button class="${cls.join(' ')}" data-id="${id}" aria-pressed="${m.has(id)}" aria-label="${CARD_BY_ID[id].name}">${cardHTML(id)}</button>`;
+    return `<button class="${cls.join(' ')} ball-${CARD_BY_ID[id].letter}" data-id="${id}" aria-pressed="${m.has(id)}" aria-label="${CARD_BY_ID[id].name}"><span>${id}</span></button>`;
   }).join('');
 }
 

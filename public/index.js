@@ -1,7 +1,6 @@
 (() => {
   const $ = (id) => document.getElementById(id);
-  papelPicado($('picado'));
-  $('fan').innerHTML = [1, 23, 48].map((id) => `<div>${cardHTML(id)}</div>`).join('');
+  $('fan').innerHTML = [7, 23, 36, 48, 65].map((id) => `<div>${cardHTML(id)}</div>`).join('');
 
   const params = new URLSearchParams(location.search);
   let code = (params.get('sala') || '').toUpperCase();
@@ -106,12 +105,13 @@
       button.setAttribute('aria-pressed', String(button.dataset.choice === me.choice));
     }
     const board = $('tabla');
+    board.style.setProperty('--paper-hue', me.paperHue + 'deg');
     const key = me.tabla.join(',');
     if (board.dataset.cards !== key) {
       board.innerHTML = tablaHTML(me.tabla, me.marks);
       board.dataset.cards = key;
     }
-    for (const cell of board.children) {
+    for (const cell of board.querySelectorAll('.cell')) {
       const id = Number(cell.dataset.id);
       const marked = me.marks.includes(id);
       if (cell.classList.contains('marked') !== marked) {

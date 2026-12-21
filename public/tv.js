@@ -1,7 +1,5 @@
 (() => {
   const $ = (id) => document.getElementById(id);
-  papelPicado($('picado'));
-  window.addEventListener('resize', () => papelPicado($('picado')));
 
   const socket = io();
   const hostStorage = 'bingo-host';
@@ -39,7 +37,7 @@
     voices.parentElement.textContent = 'Este navegador no admite voz.';
   }
   function announcement(card) {
-    return card.letter + ', ' + card.id;
+    return (card.letter === 'B' ? 'be' : card.letter) + ', ' + card.id;
   }
   function speak(text, rate = 0.95) {
     if (!synth || !voiceOk) return;
@@ -232,6 +230,7 @@
       $('winTitle').textContent = `¡${gameName.toUpperCase()}!`;
       $('winWho').textContent = `🎉 ¡Ganó ${w.name}! (en ${w.cardCount} ${units})`;
       $('winTabla').className = 'tabla';
+      $('winTabla').style.setProperty('--paper-hue', w.paperHue + 'deg');
       $('winTabla').innerHTML = tablaHTML(w.tabla, w.marks, { pattern: w.pattern });
       if (isNew) { confetti($('winner')); speak(`¡${gameName}! ¡Ganó ${w.name}!`, 1); }
     } else {
