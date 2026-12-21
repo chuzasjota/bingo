@@ -13,6 +13,7 @@ const PORT = Number(process.env.PORT ?? 3001);
 const security = require('./security');
 const PUBLIC_URL = security.validateOrigin((process.env.PUBLIC_URL || '').replace(/\/+$/, ''), process.env.NODE_ENV === 'production');
 const MAX_ROOMS = 100;
+const MAX_ROOMS_PER_IP = 3;
 const MAX_PLAYERS = Number(process.env.MAX_PLAYERS) || 40;
 const ROOM_TTL_MS = 30 * 60 * 1000;
 
@@ -60,9 +61,10 @@ function cleanName(n) {
 
 const newTabla = () => bingo.board(shuffle);
 
-function createRoom() {
+function createRoom(ip) {
   const room = {
     code: newCode(),
+    ip,
     numbers: bingo.balls.map(c => c.id),
     hostKey: secret(),
     controls: new Set(),
@@ -239,7 +241,10 @@ io.on('connection', (socket) => {
   socket.on('host:create', (msg, cb) => {
     if (socket.data.role) return ack(cb, { ok: false });
     if (rooms.size >= MAX_ROOMS) return ack(cb, { ok: false, error: 'Servidor lleno. Intenta más tarde.' });
-    const room = createRoom();
+    const ip = socket.request.clientIp;
+    if ([...rooms.values()].filter(r => r.ip === ip).length >= MAX_ROOMS_PER_IP)
+      return ack(cb, { ok: false, error: 'Ya tienes demasiadas salas abiertas. Cierra una para crear otra.' });
+    const room = createRoom(ip);
     attachHost(room, true);
     hostReply(room, cb);
   });

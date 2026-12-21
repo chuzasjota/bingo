@@ -73,7 +73,7 @@ Abre `https://bingo.midominio.com/tv.html`. Escanea el QR de jugador desde un ce
 
 - El QR de control caduca a los dos minutos, al cerrar el diálogo o al usarlo. Cada control vinculado tiene permisos de anfitrión hasta el cierre de la sala. La credencial del control se guarda en la pestaña. Se permiten diez vinculaciones por sala.
 - Cualquier visitante puede crear una sala. Quien conozca el código puede entrar como jugador. Expulsar invalida la sesión y retira sus conexiones. La persona puede volver a registrarse como jugador nuevo si conserva el código.
-- Se permiten hasta 100 salas y 1 000 conexiones simultáneas por proceso. Por IP se permiten 100 conexiones simultáneas y 10 creaciones por minuto. Son límites preventivos, no una garantía de capacidad.
+- Se permiten hasta 100 salas y 1 000 conexiones simultáneas por proceso. Por IP se permiten 100 conexiones simultáneas, 10 creaciones por minuto y 3 salas abiertas a la vez. El contenedor se limita a 256 MB de memoria y un núcleo de CPU; si los supera, Docker lo reinicia sin afectar al resto del VPS. Son límites preventivos, no una garantía de capacidad.
 - Las salas sin conexiones se eliminan tras aproximadamente 30 minutos, o de uno a dos minutos si nunca tuvieron jugadores o ya no quedan registrados. Las salas y las sesiones viven en memoria. Reiniciar el servicio termina las partidas.
 
 ### Actualizar entre partidas

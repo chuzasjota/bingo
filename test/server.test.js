@@ -22,8 +22,8 @@ before(async () => {
 });
 after(() => server?.kill());
 
-function connect(t, source = origin) {
-  const socket = io(url, { extraHeaders: { Origin: source, 'X-Real-IP': '192.0.2.1' }, reconnection: false, ackTimeout: 3000 });
+function connect(t, source = origin, ip = '192.0.2.1') {
+  const socket = io(url, { extraHeaders: { Origin: source, 'X-Real-IP': ip }, reconnection: false, ackTimeout: 3000 });
   t.after(() => socket.disconnect());
   return socket;
 }
@@ -110,4 +110,15 @@ test('limita intentos por conexión y creación de salas por IP', { timeout: 800
   }
   assert.ok(created.includes(true));
   assert.equal(created.at(-1), false);
+});
+
+test('limita las salas abiertas por IP', async t => {
+  const hosts = [connect(t, origin, '192.0.2.3'), connect(t, origin, '192.0.2.3'), connect(t, origin, '192.0.2.3')];
+  for (const host of hosts) assert.ok((await host.emitWithAck('host:create', null)).ok);
+  const extra = connect(t, origin, '192.0.2.3');
+  assert.match((await extra.emitWithAck('host:create', null)).error, /demasiadas salas/);
+  assert.ok((await connect(t, origin, '192.0.2.4').emitWithAck('host:create', null)).ok);
+  hosts[0].emit('host:close');
+  await hosts[0].emitWithAck('host:pair', null);
+  assert.ok((await extra.emitWithAck('host:create', null)).ok);
 });
