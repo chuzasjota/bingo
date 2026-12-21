@@ -1,18 +1,22 @@
 services:
   bingo:
-    image: node:20-alpine
-    container_name: bingo
-    working_dir: /app
-    command: sh -c "npm ci --omit=dev --no-audit --no-fund && node server.js"
-    ports:
-      - "${PUERTO:-3001}:3000"
+    build: .
     environment:
-      PORT: 3000
-      PUBLIC_URL: ${PUBLIC_URL:-}
-    volumes:
-      - ./:/app
-      - node_modules:/app/node_modules
+      PUBLIC_URL: ${PUBLIC_URL:?Define PUBLIC_URL en .env con tu dominio HTTPS}
+      TRUST_NPM: "1"
+    networks:
+      - bingo_proxy
+    read_only: true
+    cap_drop: [ALL]
+    security_opt:
+      - no-new-privileges:true
+    init: true
     restart: unless-stopped
+    logging:
+      options:
+        max-size: "10m"
+        max-file: "3"
 
-volumes:
-  node_modules:
+networks:
+  bingo_proxy:
+    external: true
