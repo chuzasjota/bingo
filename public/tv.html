@@ -11,7 +11,7 @@
   header h1 { font-size: 6vh; color: var(--rojo); text-shadow: 3px 3px 0 var(--ink); -webkit-text-stroke: 1.5px var(--ink); }
   .roomtag { font-family: var(--display); font-size: 3vh; }
   .roomtag b { background: var(--ink); color: #fff; padding: .05em .45em; border-radius: 10px; letter-spacing: 4px; }
-  main { height: calc(100vh - 34px - 8vh); padding: 1.5vh 2.5vw; overflow: hidden; }
+  main { height: calc(100vh - 8px - 8vh); padding: 1.5vh 2.5vw; overflow: hidden; }
   .panel { background: #fff; border: 3px solid var(--ink); border-radius: 22px; box-shadow: 0 6px 0 var(--ink); padding: 2.2vh 2vw; }
 
   /* Lobby */
@@ -74,7 +74,7 @@
 </style>
 </head>
 <body class="bingo">
-<div class="picado" id="picado"></div>
+<div class="bingo-stripe" aria-hidden="true"></div>
 <header>
   <h1>¡Bingo!</h1>
   <button class="btn small primary closeRoom">Cerrar sala</button>
@@ -188,8 +188,6 @@
 <script>
 (() => {
   const $ = (id) => document.getElementById(id);
-  papelPicado($('picado'));
-  window.addEventListener('resize', () => papelPicado($('picado')));
 
   const socket = io();
   const hostStorage = 'bingo-host';
@@ -227,7 +225,7 @@
     voices.parentElement.textContent = 'Este navegador no admite voz.';
   }
   function announcement(card) {
-    return card.letter + ', ' + card.id;
+    return (card.letter === 'B' ? 'be' : card.letter) + ', ' + card.id;
   }
   function speak(text, rate = 0.95) {
     if (!synth || !voiceOk) return;
@@ -391,6 +389,7 @@
       $('winTitle').textContent = `¡${gameName.toUpperCase()}!`;
       $('winWho').textContent = `🎉 ¡Ganó ${w.name}! (en ${w.cardCount} ${units})`;
       $('winTabla').className = 'tabla';
+      $('winTabla').style.setProperty('--paper-hue', w.paperHue + 'deg');
       $('winTabla').innerHTML = tablaHTML(w.tabla, w.marks, { pattern: w.pattern });
       if (isNew) { confetti($('winner')); speak(`¡${gameName}! ¡Ganó ${w.name}!`, 1); }
     } else {

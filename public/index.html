@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
-<meta name="theme-color" content="#e8453c">
+<meta name="theme-color" content="#2053a5">
 <title>Bingo · Mi tabla</title>
 <link rel="stylesheet" href="style.css">
 <style>
@@ -12,20 +12,19 @@
 
   /* Entrar */
   #join { width: 100%; max-width: 420px; margin-top: 4vh; text-align: center; }
-  #join h1 { font-size: 52px; color: var(--rojo); text-shadow: 3px 3px 0 var(--ink); -webkit-text-stroke: 1.5px var(--ink); }
+  #join h1 { font-size: clamp(52px, 15vw, 76px); color: var(--azul); text-shadow: 0 4px white; }
+  #joinBtn { background: var(--azul); }
+  .field:focus { outline: 3px solid #75baff; outline-offset: 2px; }
   #join p { font-weight: 800; }
   .field { display: block; width: 100%; font-size: 22px; padding: .55em .7em; border: 3px solid var(--ink); border-radius: 14px; margin: 8px 0 14px; font-family: inherit; font-weight: 800; text-align: center; background: #fff; }
   #codeIn { text-transform: uppercase; letter-spacing: 6px; }
   #joinBtn { width: 100%; font-size: 28px; }
   .err { color: var(--rojo); font-weight: 800; min-height: 1.3em; }
-  .fan { display: flex; justify-content: center; margin: 14px 0 6px; }
-  .fan div { width: 70px; margin: 0 -10px; }
-  .fan div:nth-child(1) { transform: rotate(-14deg) translateY(8px); }
-  .fan div:nth-child(3) { transform: rotate(14deg) translateY(8px); }
+  .fan { display: flex; justify-content: center; gap: 5px; margin: 12px 0 26px; }
+  .fan div { width: min(16vw, 68px); font-size: clamp(18px, 6vw, 26px); }
+  .fan div:nth-child(2n) { transform: translateY(7px); }
 
   /* Jugar */
-  body:has(#play:not(.hidden)) .picado,
-  body:has(#play:not(.hidden)) .picado span { height: 10px; flex-shrink: 0; }
   body:has(#play:not(.hidden)) .wrap { padding: 3px max(4px, env(safe-area-inset-right)) max(10px, env(safe-area-inset-bottom)) max(4px, env(safe-area-inset-left)); }
   #play { flex: 1; width: 100%; display: flex; flex-direction: column; align-items: center; gap: 6px; }
   .top { width: calc(100% - 8px); max-width: 560px; display: flex; justify-content: space-between; align-items: center; font-weight: 800; font-size: 14px; }
@@ -46,14 +45,6 @@
     flex: 1; width: 100%; min-height: min(100vw, 340px);
     display: grid; place-items: center; container-type: size;
   }
-  .tabla {
-    --board-width: min(85cqw, 560px, 85cqh);
-    width: var(--board-width);
-    height: min(100cqh, calc((var(--board-width) - 17px) * 1003 / 560 + 17px));
-    grid-template-rows: repeat(4, minmax(0, 1fr));
-    gap: 3px; padding: 4px; border-radius: 8px;
-  }
-  .tabla .cell { min-height: 0; }
   .actions { width: min(96vw, 560px); display: flex; gap: 8px; }
   #bingoBtn { flex: 1; font-size: clamp(26px, 4.5dvh, 36px); line-height: 1.15; padding: .2em; min-height: 48px; }
   #bingoBtn:disabled { font-size: clamp(18px, 5.6vw, 28px); }
@@ -75,7 +66,7 @@
 </style>
 </head>
 <body class="bingo">
-<div class="picado" id="picado"></div>
+<div class="bingo-stripe" aria-hidden="true"></div>
 <div id="banner" class="hidden">Reconectando…</div>
 
 <div class="wrap">
@@ -127,8 +118,7 @@
 <script>
 (() => {
   const $ = (id) => document.getElementById(id);
-  papelPicado($('picado'));
-  $('fan').innerHTML = [1, 23, 48].map((id) => `<div>${cardHTML(id)}</div>`).join('');
+  $('fan').innerHTML = [7, 23, 36, 48, 65].map((id) => `<div>${cardHTML(id)}</div>`).join('');
 
   const params = new URLSearchParams(location.search);
   let code = (params.get('sala') || '').toUpperCase();
@@ -225,12 +215,13 @@
       button.setAttribute('aria-pressed', String(button.dataset.choice === me.choice));
     }
     const board = $('tabla');
+    board.style.setProperty('--paper-hue', me.paperHue + 'deg');
     const key = me.tabla.join(',');
     if (board.dataset.cards !== key) {
       board.innerHTML = tablaHTML(me.tabla, me.marks);
       board.dataset.cards = key;
     }
-    for (const cell of board.children) {
+    for (const cell of board.querySelectorAll('.cell')) {
       const id = Number(cell.dataset.id);
       const marked = me.marks.includes(id);
       if (cell.classList.contains('marked') !== marked) {

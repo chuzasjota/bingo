@@ -102,7 +102,7 @@ function publicState(room) {
   };
 }
 
-const meState = (p) => ({ id: p.id, name: p.name, tabla: p.tabla, choice: p.choice || null, marks: [...p.marks], wins: p.wins });
+const meState = (p) => ({ id: p.id, name: p.name, paperHue: p.paperHue, tabla: p.tabla, choice: p.choice || null, marks: [...p.marks], wins: p.wins });
 
 function broadcast(room) {
   clearTimeout(room.bcastTimer);
@@ -320,7 +320,11 @@ io.on('connection', (socket) => {
       let n = 2;
       const base = name;
       while (taken.has(name.toLowerCase())) name = `${base} ${n++}`;
-      player = { id: newId(), name, tabla: newTabla(), marks: new Set(), wins: 0, sockets: new Set() };
+      // Separar los tonos consecutivos y reutilizar los que quedan disponibles.
+      const hues = new Set([...room.players.values()].map(p => p.paperHue));
+      let paperHue = 0;
+      while (hues.has(paperHue)) paperHue += 137.5;
+      player = { id: newId(), name, paperHue, tabla: newTabla(), marks: new Set(), wins: 0, sockets: new Set() };
       room.players.set(player.id, player);
     }
 
@@ -389,7 +393,7 @@ io.on('connection', (socket) => {
     player.wins++;
     room.status = 'won';
     room.winner = {
-      playerId: player.id, name: player.name, tabla: player.tabla,
+      playerId: player.id, name: player.name, paperHue: player.paperHue, tabla: player.tabla,
       marks: [...player.marks], pattern, cardCount: room.called.length,
     };
     ack(cb, { ok: true });
