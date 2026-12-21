@@ -43,15 +43,6 @@ function esc(s) {
   return String(s).replace(/[&<>"']/g, (ch) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[ch]));
 }
 
-async function publicBase() {
-  try {
-    const r = await fetch('/api/config');
-    const j = await r.json();
-    if (j.publicUrl) return j.publicUrl;
-  } catch {}
-  return location.origin;
-}
-
 function tablaHTML(tabla, marks, opts = {}) {
   const m = new Set(marks);
   const pat = new Set(opts.pattern || []);

@@ -9,30 +9,25 @@ const crypto = require('crypto');
 const { Server } = require('socket.io');
 const QRCode = require('qrcode');
 
-const PORT = Number(process.env.PORT) || 3001;
-const PUBLIC_URL = (process.env.PUBLIC_URL || '').replace(/\/+$/, '');
+const PORT = Number(process.env.PORT ?? 3001);
+const security = require('./security');
+const PUBLIC_URL = security.validateOrigin((process.env.PUBLIC_URL || '').replace(/\/+$/, ''), process.env.NODE_ENV === 'production');
+const MAX_ROOMS = 100;
 const MAX_PLAYERS = Number(process.env.MAX_PLAYERS) || 40;
-const ROOM_TTL_MS = 12 * 60 * 60 * 1000;
+const ROOM_TTL_MS = 30 * 60 * 1000;
 
 const app = express();
 const server = http.createServer(app);
-const io = new Server(server, { pingInterval: 10000, pingTimeout: 20000 });
+const io = new Server(server, { maxHttpBufferSize: 8192, pingInterval: 10000, pingTimeout: 20000 });
 
+security.protect(io, PUBLIC_URL);
+app.disable('x-powered-by');
+app.use(security.headers);
 app.use(express.static(path.join(__dirname, 'public'), { extensions: ['html'] }));
-app.get('/api/config', (req, res) => res.json({ publicUrl: PUBLIC_URL }));
-app.get('/qr.svg', async (req, res) => {
-  const data = String(req.query.data || '').slice(0, 400);
-  if (!data) return res.status(400).end();
-  try {
-    const svg = await QRCode.toString(data, {
-      type: 'svg', margin: 1, errorCorrectionLevel: 'M',
-      color: { dark: '#2b1d0e', light: '#ffffff' },
-    });
-    res.type('image/svg+xml').set('Cache-Control', 'no-store').send(svg);
-  } catch {
-    res.status(500).end();
-  }
-});
+function qr(url) {
+  return QRCode.toDataURL(url, { margin: 2, width: 400, errorCorrectionLevel: 'M',
+    color: { dark: '#2b1d0e', light: '#ffffff' } });
+}
 
 const bingo = require('./public/bingo.js');
 
@@ -47,6 +42,9 @@ function shuffle(a) {
   return a;
 }
 const newId = () => crypto.randomBytes(9).toString('hex');
+
+const secret = () => crypto.randomBytes(32).toString('hex');
+const roomCode = code => typeof code === 'string' && /^[a-z]{4}$/i.test(code) ? code.toUpperCase() : '';
 
 function newCode() {
   const A = 'ABCDEFGHJKLMNPQRSTUVWXYZ';
@@ -66,7 +64,10 @@ function createRoom() {
   const room = {
     code: newCode(),
     numbers: bingo.balls.map(c => c.id),
-    hostKey: crypto.randomBytes(12).toString('hex'),
+    hostKey: secret(),
+    controls: new Set(),
+    pair: null,
+    progress: new Map(),
     players: new Map(),
     deck: [],
     called: [],
@@ -105,12 +106,23 @@ function publicState(room) {
 const meState = (p) => ({ id: p.id, name: p.name, paperHue: p.paperHue, tabla: p.tabla, choice: p.choice || null, marks: [...p.marks], wins: p.wins });
 
 function broadcast(room) {
+  room.progress.clear();
   clearTimeout(room.bcastTimer);
   room.bcastTimer = null;
   io.to(`room:${room.code}`).emit('state', publicState(room));
 }
 function broadcastSoon(room) {
-  if (!room.bcastTimer) room.bcastTimer = setTimeout(() => broadcast(room), 150);
+  clearTimeout(room.bcastTimer);
+  room.bcastTimer = setTimeout(() => broadcast(room), 150);
+}
+function progressSoon(room, player) {
+  room.progress.set(player.id, player.marks.size);
+  if (room.bcastTimer) return;
+  room.bcastTimer = setTimeout(() => {
+    room.bcastTimer = null;
+    io.to('host:' + room.code).emit('progress', Object.fromEntries(room.progress));
+    room.progress.clear();
+  }, 150);
 }
 const sendMe = (p) => io.to(`p:${p.id}`).emit('me', meState(p));
 
@@ -132,11 +144,13 @@ function callNext(room) {
   if (room.called.length >= room.deck.length) {
     room.status = 'ended';
     clearTimer(room);
+    broadcast(room);
   } else {
-    room.called.push(room.deck[room.called.length]);
+    const id = room.deck[room.called.length];
+    room.called.push(id);
+    io.to('room:' + room.code).emit('ball', id);
   }
   room.lastActivity = Date.now();
-  broadcast(room);
 }
 
 // Solo una elección explícita inicia la cuenta. Sin anfitrión o jugadores
@@ -198,8 +212,8 @@ io.on('connection', (socket) => {
     return player ? { room, player } : null;
   };
 
-  function attachHost(room) {
-    socket.data = { role: 'host', code: room.code };
+  function attachHost(room, owner) {
+    socket.data = { role: 'host', code: room.code, owner };
     room.hostSockets.add(socket.id);
     updateNextRound(room);
     socket.join(`room:${room.code}`);
@@ -213,18 +227,59 @@ io.on('connection', (socket) => {
   }
 
   // --- Anfitrión (TV o control remoto) ---
+  const base = PUBLIC_URL || 'http://' + socket.handshake.headers.host;
+  function hostReply(room, cb) {
+    const reply = { ok: true, code: room.code, hostKey: room.hostKey, state: publicState(room) };
+    ack(cb, reply);
+    qr(base + '/?sala=' + room.code).then(data => {
+      if (hostRoom() === room) socket.emit('join:qr', data);
+    }).catch(() => socket.emit('qr:error'));
+  }
+
   socket.on('host:create', (msg, cb) => {
+    if (socket.data.role) return ack(cb, { ok: false });
+    if (rooms.size >= MAX_ROOMS) return ack(cb, { ok: false, error: 'Servidor lleno. Intenta más tarde.' });
     const room = createRoom();
-    attachHost(room);
-    ack(cb, { ok: true, code: room.code, hostKey: room.hostKey, state: publicState(room) });
+    attachHost(room, true);
+    hostReply(room, cb);
   });
 
   socket.on('host:attach', (msg, cb) => {
-    const room = rooms.get(String(msg?.code || '').toUpperCase());
-    if (!room || room.hostKey !== msg?.hostKey) return ack(cb, { ok: false });
-    attachHost(room);
-    ack(cb, { ok: true, code: room.code, hostKey: room.hostKey, state: publicState(room) });
+    if (socket.data.role) return ack(cb, { ok: false });
+    const room = rooms.get(roomCode(msg?.code));
+    if (!room) return ack(cb, { ok: false });
+    if (room.hostKey === msg.hostKey) {
+      attachHost(room, true);
+      hostReply(room, cb);
+    } else {
+      let control = msg.control;
+      if (room.pair && room.pair.token === msg.pair && room.pair.expires > Date.now()) {
+        room.pair = null;
+        control = secret();
+        room.controls.add(control);
+        io.to('host:' + room.code).emit('paired');
+      }
+      if (!room.controls.has(control)) return ack(cb, { ok: false });
+      attachHost(room, false);
+      ack(cb, { ok: true, control, state: publicState(room) });
+    }
     broadcast(room);
+  });
+
+  socket.on('host:pair', (_, cb) => {
+    const room = hostRoom();
+    if (!room || !socket.data.owner || room.controls.size >= 10)
+      return ack(cb, { ok: false });
+    const token = secret();
+    room.pair = { token, expires: Date.now() + 120000, socket: socket.id };
+    qr(base + '/control.html?sala=' + room.code + '#' + token)
+      .then(data => ack(cb, { ok: room.pair?.token === token, data }))
+      .catch(() => ack(cb, { ok: false }));
+  });
+
+  socket.on('host:cancelPair', () => {
+    const room = hostRoom();
+    if (room?.pair?.socket === socket.id) room.pair = null;
   });
 
   socket.on('host:start', () => {
@@ -288,7 +343,7 @@ io.on('connection', (socket) => {
     const room = hostRoom();
     if (!room || !s) return;
     const st = room.settings;
-    if (Number.isFinite(+s.interval)) st.interval = Math.min(20, Math.max(3, Math.round(+s.interval)));
+    if (Number.isFinite(s.interval)) st.interval = Math.min(20, Math.max(3, Math.round(s.interval)));
     if (typeof s.easy === 'boolean') st.easy = s.easy;
     const canChangeMode = !['playing', 'paused'].includes(room.status);
     if (canChangeMode && typeof s.mode === 'string' && Object.hasOwn(bingo.names, s.mode)) st.mode = s.mode;
@@ -300,6 +355,14 @@ io.on('connection', (socket) => {
     const p = room && room.players.get(msg?.playerId);
     if (!p) return;
     io.to(`p:${p.id}`).emit('kicked');
+    for (const id of p.sockets) {
+      const member = io.sockets.sockets.get(id);
+      if (!member) continue;
+      member.leave('room:' + room.code);
+      member.leave('p:' + p.id);
+      member.data = {};
+    }
+    p.sockets.clear();
     room.players.delete(p.id);
     updateNextRound(room);
     broadcast(room);
@@ -307,13 +370,19 @@ io.on('connection', (socket) => {
 
   // --- Jugadores ---
   socket.on('player:join', (msg, cb) => {
-    const code = String(msg?.code || '').toUpperCase().trim();
+    if (socket.data.role) return ack(cb, { ok: false });
+    const code = roomCode(msg?.code);
     const room = rooms.get(code);
     if (!room) return ack(cb, { ok: false, error: 'No existe esa sala. Revisa el código que aparece en la tele.' });
 
-    let player = msg?.playerId ? room.players.get(msg.playerId) : null;
+    let player;
+    if (msg.playerId != null || msg.sessionToken != null) {
+      player = room.players.get(msg.playerId);
+      if (!player || player.sessionToken !== msg.sessionToken)
+        return ack(cb, { ok: false, expired: true, error: 'Sesión vencida. Vuelve a entrar.' });
+    }
     if (!player) {
-      let name = cleanName(msg?.name);
+      let name = typeof msg.name === 'string' ? cleanName(msg.name) : '';
       if (!name) return ack(cb, { ok: false, error: 'Escribe tu nombre.' });
       if (room.players.size >= MAX_PLAYERS) return ack(cb, { ok: false, error: 'La sala está llena.' });
       const taken = new Set([...room.players.values()].map((p) => p.name.toLowerCase()));
@@ -324,7 +393,7 @@ io.on('connection', (socket) => {
       const hues = new Set([...room.players.values()].map(p => p.paperHue));
       let paperHue = 0;
       while (hues.has(paperHue)) paperHue += 137.5;
-      player = { id: newId(), name, paperHue, tabla: newTabla(), marks: new Set(), wins: 0, sockets: new Set() };
+      player = { id: newId(), sessionToken: secret(), name, paperHue, tabla: newTabla(), marks: new Set(), wins: 0, sockets: new Set() };
       room.players.set(player.id, player);
     }
 
@@ -334,7 +403,7 @@ io.on('connection', (socket) => {
     socket.join(`room:${code}`);
     socket.join(`p:${player.id}`);
     room.lastActivity = Date.now();
-    ack(cb, { ok: true, playerId: player.id, me: meState(player), state: publicState(room) });
+    ack(cb, { ok: true, playerId: player.id, sessionToken: player.sessionToken, me: meState(player), state: publicState(room) });
     broadcast(room);
   });
 
@@ -365,7 +434,7 @@ io.on('connection', (socket) => {
     const ctx = playerCtx();
     if (!ctx) return ack(cb, { ok: false });
     const { room, player } = ctx;
-    const id = Number(msg?.cardId);
+    const id = msg?.cardId;
     if (!['playing', 'paused'].includes(room.status) || id === 0 || !player.tabla.includes(id)) return ack(cb, { ok: false });
     if (player.marks.has(id)) {
       player.marks.delete(id);
@@ -375,7 +444,7 @@ io.on('connection', (socket) => {
     }
     ack(cb, { ok: true, marks: [...player.marks] });
     for (const sid of player.sockets) if (sid !== socket.id) io.to(sid).emit('me', meState(player));
-    broadcastSoon(room);
+    progressSoon(room, player);
   });
 
   socket.on('player:claim', (_, cb) => {
@@ -404,6 +473,8 @@ io.on('connection', (socket) => {
     const d = socket.data || {};
     const room = rooms.get(d.code);
     if (!room) return;
+    room.lastActivity = Date.now();
+    if (room.pair?.socket === socket.id) room.pair = null;
     if (d.role === 'host') {
       room.hostSockets.delete(socket.id);
       if (room.nextRoundAt && !room.hostSockets.size) {
@@ -433,15 +504,18 @@ setInterval(() => {
   const now = Date.now();
   for (const [code, room] of rooms) {
     const anyone = room.hostSockets.size > 0 || [...room.players.values()].some((p) => p.sockets.size > 0);
-    if (!anyone && now - room.lastActivity > ROOM_TTL_MS) {
+    if (!anyone && now - room.lastActivity > (room.players.size ? ROOM_TTL_MS : 60000)) {
       clearTimer(room);
+      clearTimeout(room.bcastTimer);
       rooms.delete(code);
     }
   }
-}, 30 * 60 * 1000).unref();
+}, 60000).unref();
 
-server.listen(PORT, () => {
-  console.log(`🎱 Bingo listo en http://localhost:${PORT}`);
-  console.log(`   Tele (cantor):  http://localhost:${PORT}/tv.html`);
+server.listen(PORT, process.env.BIND_ADDRESS, () => {
+  const { port } = server.address();
+  process.send?.({ port });
+  console.log(`🎱 Bingo listo en http://localhost:${port}`);
+  console.log(`   Tele (cantor):  http://localhost:${port}/tv.html`);
   if (PUBLIC_URL) console.log(`   URL pública:    ${PUBLIC_URL}`);
 });
