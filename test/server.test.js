@@ -101,24 +101,79 @@ test('limita intentos por conexión y creación de salas por IP', { timeout: 800
     assert.match(reply.error, /No existe/);
   }
   assert.match((await client.emitWithAck('player:join', { code: '' })).error, /rechazada/);
-  const created = [];
-  for (let i = 0; i < 11; i++) {
-    const socket = connect(t);
-    const result = await socket.emitWithAck('host:create', null);
-    created.push(result.ok);
-    socket.disconnect();
+  const socket = connect(t, origin, '192.0.2.5');
+  for (let i = 0; i < 10; i++) {
+    const result = await socket.emitWithAck(i % 2 ? 'player:create' : 'host:create', i % 2 ? { name: 'Ana' } : null);
+    assert.ok(result.ok);
+    const closed = once(socket, 'room:closed');
+    socket.emit('host:close');
+    await closed;
   }
-  assert.ok(created.includes(true));
-  assert.equal(created.at(-1), false);
+  const extra = connect(t, origin, '192.0.2.5');
+  assert.match((await extra.emitWithAck('host:create', null)).error, /rechazada/);
 });
 
-test('limita las salas abiertas por IP', async t => {
-  const hosts = [connect(t, origin, '192.0.2.3'), connect(t, origin, '192.0.2.3'), connect(t, origin, '192.0.2.3')];
-  for (const host of hosts) assert.ok((await host.emitWithAck('host:create', null)).ok);
-  const extra = connect(t, origin, '192.0.2.3');
+test('un jugador crea la sala, es anfitrión y la partida sigue sin TV', { timeout: 8000 }, async t => {
+  const host = connect(t, origin, '192.0.2.3'), guest = connect(t, origin, '192.0.2.3');
+  assert.equal((await host.emitWithAck('player:create', { name: '' })).ok, false);
+  const created = await host.emitWithAck('player:create', { name: 'Lupe' });
+  assert.ok(created.ok && created.code && created.sessionToken);
+  assert.equal(created.state.hostId, created.playerId);
+  assert.ok(!('hostKey' in created));
+  assert.equal((await host.emitWithAck('player:create', { name: 'Otra' })).ok, false);
+  const qr = await once(host, 'join:qr');
+  assert.match(qr[0], /^data:image\/png/);
+
+  const joined = await guest.emitWithAck('player:join', { code: created.code, name: 'Beto' });
+  assert.ok(joined.ok);
+  assert.equal(joined.state.hostId, created.playerId);
+
+  // Un invitado no tiene permisos de anfitrión ni puede sacar al anfitrión.
+  guest.emit('host:start');
+  guest.emit('host:kick', { playerId: created.playerId });
+  host.emit('host:kick', { playerId: created.playerId });
+  assert.equal((await host.emitWithAck('host:pair', null)).ok, false);
+  const still = await guest.emitWithAck('player:claim', null);
+  assert.equal(still.reason, 'no-game');
+
+  const playing = new Promise(resolve => guest.on('state', s => s.status === 'playing' && resolve(s)));
+  host.emit('host:settings', { interval: 3 });
+  host.emit('host:start');
+  const s = await playing;
+  assert.equal(s.players.length, 2);
+  const ball = once(guest, 'ball');
+  host.emit('host:next');
+  assert.ok((await ball)[0] >= 1);
+
+  // Si el anfitrión se va, se pausa; al volver con su sesión, sigue.
+  const paused = new Promise(resolve => guest.on('state', s => s.status === 'paused' && resolve(s)));
+  host.disconnect();
+  await paused;
+  const back = connect(t, origin, '192.0.2.3');
+  const resumed = new Promise(resolve => guest.on('state', s => s.status === 'playing' && resolve(s)));
+  const rejoin = await back.emitWithAck('player:join', { code: created.code, playerId: created.playerId, sessionToken: created.sessionToken });
+  assert.ok(rejoin.ok);
+  back.emit('host:pause');
+  back.emit('host:resume');
+  await resumed;
+
+  const closed = once(guest, 'room:closed');
+  back.emit('host:close');
+  await closed;
+});
+
+test('TV y celular comparten el límite de salas abiertas por IP', async t => {
+  const ip = '192.0.2.6';
+  const host = connect(t, origin, ip);
+  assert.ok((await host.emitWithAck('host:create', null)).ok);
+  assert.ok((await connect(t, origin, ip).emitWithAck('host:create', null)).ok);
+  assert.ok((await connect(t, origin, ip).emitWithAck('player:create', { name: 'Ana' })).ok);
+  const extra = connect(t, origin, ip);
   assert.match((await extra.emitWithAck('host:create', null)).error, /demasiadas salas/);
+  assert.match((await extra.emitWithAck('player:create', { name: 'Beto' })).error, /demasiadas salas/);
   assert.ok((await connect(t, origin, '192.0.2.4').emitWithAck('host:create', null)).ok);
-  hosts[0].emit('host:close');
-  await hosts[0].emitWithAck('host:pair', null);
+  const closed = once(host, 'room:closed');
+  host.emit('host:close');
+  await closed;
   assert.ok((await extra.emitWithAck('host:create', null)).ok);
 });

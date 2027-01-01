@@ -2,6 +2,11 @@
 
 Hasta 40 jugadores por sala. La TV canta 75 bolas y cada celular recibe una tabla de 5 × 5 con centro libre.
 
+Hay dos formas de jugar:
+
+- **Con tele.** Abre `/tv.html` en la TV: crea la sala, canta las bolas y muestra el QR para entrar.
+- **Sin tele, desde un celular.** En la página principal escribe tu nombre y toca **Crear una sala**. Eres el anfitrión y también juegas. Con **📤 Invitar** compartes el enlace por chat, así que sirve para jugar con gente que está en otros lugares. Desde **⚙️** eliges el modo, la velocidad y el modo fácil, empiezas, pausas o sacas jugadores, y cierras la sala. Cada celular canta las bolas con su propia voz; el botón 🔊/🔇 la enciende o la apaga. En las salas sin tele la voz viene encendida. Si el anfitrión se desconecta a media ronda, el juego se pausa y continúa cuando vuelve con su misma sesión.
+
 ## Publicar con Nginx Proxy Manager en el mismo VPS
 
 Se asume que Nginx Proxy Manager (NPM) corre en Docker en el mismo host. El DNS del dominio debe apuntar al VPS. NPM recibe el tráfico web en 80 y 443. Mantén el panel de administración restringido. Bingo no publica puertos en el host.
