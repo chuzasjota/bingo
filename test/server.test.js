@@ -22,8 +22,8 @@ before(async () => {
 });
 after(() => server?.kill());
 
-function connect(t, source = origin) {
-  const socket = io(url, { extraHeaders: { Origin: source, 'X-Real-IP': '192.0.2.1' }, reconnection: false, ackTimeout: 3000 });
+function connect(t, source = origin, ip = '192.0.2.1') {
+  const socket = io(url, { extraHeaders: { Origin: source, 'X-Real-IP': ip }, reconnection: false, ackTimeout: 3000 });
   t.after(() => socket.disconnect());
   return socket;
 }
@@ -104,10 +104,59 @@ test('limita intentos por conexión y creación de salas por IP', { timeout: 800
   const created = [];
   for (let i = 0; i < 11; i++) {
     const socket = connect(t);
-    const result = await socket.emitWithAck('host:create', null);
+    const result = await socket.emitWithAck(i % 2 ? 'player:create' : 'host:create', i % 2 ? { name: 'Ana' } : null);
     created.push(result.ok);
     socket.disconnect();
   }
   assert.ok(created.includes(true));
   assert.equal(created.at(-1), false);
+});
+
+test('un jugador crea la sala, es anfitrión y la partida sigue sin TV', { timeout: 8000 }, async t => {
+  const host = connect(t, origin, '192.0.2.3'), guest = connect(t, origin, '192.0.2.3');
+  assert.equal((await host.emitWithAck('player:create', { name: '' })).ok, false);
+  const created = await host.emitWithAck('player:create', { name: 'Lupe' });
+  assert.ok(created.ok && created.code && created.sessionToken);
+  assert.equal(created.state.hostId, created.playerId);
+  assert.ok(!('hostKey' in created));
+  assert.equal((await host.emitWithAck('player:create', { name: 'Otra' })).ok, false);
+  const qr = await once(host, 'join:qr');
+  assert.match(qr[0], /^data:image\/png/);
+
+  const joined = await guest.emitWithAck('player:join', { code: created.code, name: 'Beto' });
+  assert.ok(joined.ok);
+  assert.equal(joined.state.hostId, created.playerId);
+
+  // Un invitado no tiene permisos de anfitrión ni puede sacar al anfitrión.
+  guest.emit('host:start');
+  guest.emit('host:kick', { playerId: created.playerId });
+  host.emit('host:kick', { playerId: created.playerId });
+  assert.equal((await host.emitWithAck('host:pair', null)).ok, false);
+  const still = await guest.emitWithAck('player:claim', null);
+  assert.equal(still.reason, 'no-game');
+
+  const playing = new Promise(resolve => guest.on('state', s => s.status === 'playing' && resolve(s)));
+  host.emit('host:settings', { interval: 3 });
+  host.emit('host:start');
+  const s = await playing;
+  assert.equal(s.players.length, 2);
+  const ball = once(guest, 'ball');
+  host.emit('host:next');
+  assert.ok((await ball)[0] >= 1);
+
+  // Si el anfitrión se va, se pausa; al volver con su sesión, sigue.
+  const paused = new Promise(resolve => guest.on('state', s => s.status === 'paused' && resolve(s)));
+  host.disconnect();
+  await paused;
+  const back = connect(t, origin, '192.0.2.3');
+  const resumed = new Promise(resolve => guest.on('state', s => s.status === 'playing' && resolve(s)));
+  const rejoin = await back.emitWithAck('player:join', { code: created.code, playerId: created.playerId, sessionToken: created.sessionToken });
+  assert.ok(rejoin.ok);
+  back.emit('host:pause');
+  back.emit('host:resume');
+  await resumed;
+
+  const closed = once(guest, 'room:closed');
+  back.emit('host:close');
+  await closed;
 });

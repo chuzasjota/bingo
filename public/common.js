@@ -97,3 +97,58 @@ function showNextRound(state) {
   countdownTimer = setInterval(tick, 250);
   tick();
 }
+
+// ---------- Voz del cantor (TV y celulares) ----------
+// Los navegadores solo permiten hablar después de un toque: unlock() se llama
+// desde un gesto del usuario y a partir de ahí speak() funciona con eventos.
+function createVoice({ storageKey = 'bingo-voice' } = {}) {
+  const synth = window.speechSynthesis;
+  let voice = null, unlocked = false, preferred = '', list = [];
+  try { preferred = localStorage.getItem(storageKey) || ''; } catch {}
+  const listeners = [];
+  const score = v => (/natural|premium|enhanced|neural|mejorada/i.test(v.name) ? 4 : 0) + (/^es[-_]mx/i.test(v.lang) ? 2 : 0);
+  function pick() {
+    if (!synth) return;
+    list = synth.getVoices().filter(v => /^es([-_]|$)/i.test(v.lang)).sort((a, b) => score(b) - score(a));
+    voice = list.find(v => v.voiceURI === preferred) || list[0] || null;
+    listeners.forEach(fn => fn());
+  }
+  if (synth) { pick(); synth.addEventListener?.('voiceschanged', pick); }
+  return {
+    supported: !!synth,
+    get unlocked() { return unlocked; },
+    get voices() { return list; },
+    get current() { return voice; },
+    get preferred() { return voice?.voiceURI === preferred ? preferred : ''; },
+    onVoices(fn) { listeners.push(fn); fn(); },
+    choose(uri) {
+      preferred = uri;
+      try { localStorage.setItem(storageKey, uri); } catch {}
+      pick();
+    },
+    unlock() {
+      if (!synth || unlocked) return;
+      unlocked = true;
+      const u = new SpeechSynthesisUtterance(' ');
+      u.volume = 0;
+      synth.speak(u);
+    },
+    speak(text, rate = 0.95) {
+      if (!synth || !unlocked) return;
+      synth.cancel();
+      const u = new SpeechSynthesisUtterance(text);
+      u.lang = voice ? voice.lang : 'es-MX';
+      if (voice) u.voice = voice;
+      u.rate = rate; u.pitch = 1;
+      u.onerror = e => {
+        if (!['canceled', 'interrupted'].includes(e.error)) toast('No se pudo reproducir la voz. Prueba otra voz.');
+      };
+      synth.speak(u);
+    },
+    cancel() { synth?.cancel(); },
+  };
+}
+
+function announcement(card) {
+  return (card.letter === 'B' ? 'be' : card.letter) + ', ' + card.id;
+}
