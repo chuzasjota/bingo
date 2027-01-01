@@ -63,6 +63,43 @@
   #result .box { max-height: 100%; overflow: auto; text-align: center; color: #fff; padding: 20px; }
   #result h2 { font-size: 64px; color: var(--amarillo); text-shadow: 4px 4px 0 var(--ink); -webkit-text-stroke: 2px var(--ink); }
   #result p { font-size: 22px; font-weight: 800; }
+
+  /* Crear sala */
+  .or { display: flex; align-items: center; gap: 10px; margin: 18px 0 12px; font-weight: 800; opacity: .6; }
+  .or::before, .or::after { content: ''; flex: 1; border-top: 2px dashed currentColor; }
+  #createBtn { width: 100%; font-size: 22px; }
+  .hint-txt { display: block; margin-top: 8px; font-weight: 700; opacity: .75; }
+
+  /* Barra superior */
+  .top .tools { display: flex; gap: 6px; align-items: center; flex-shrink: 0; }
+  .icon-btn { border: 2px solid var(--ink); background: #fff; border-radius: 10px; padding: 2px 8px; font-size: 16px; font-weight: 800; line-height: 1.4; }
+  .icon-btn[aria-pressed="false"] { opacity: .55; }
+  #voiceTip { width: calc(100% - 8px); max-width: 560px; font-size: 15px; }
+
+  /* Anfitrión */
+  #inviteBar { width: 100%; max-width: 560px; display: flex; gap: 8px; align-items: center; background: #fff; border: 3px dashed var(--ink); border-radius: 16px; padding: 6px 8px; font-weight: 800; }
+  #inviteBar .txt { flex: 1; min-width: 0; line-height: 1.2; }
+  #inviteBar b { font-family: var(--display); font-weight: 400; font-size: 22px; letter-spacing: 3px; }
+  #startBtn { flex: 1; font-size: clamp(22px, 4dvh, 30px); padding: .2em; }
+  #hostPauseBtn { flex: 0 0 auto; }
+  #hostPanel { z-index: 65; align-items: flex-end; }
+  #hostPanel .sheet { width: 100%; max-width: 520px; max-height: 92dvh; overflow: auto; background: var(--paper); border: 3px solid var(--ink); border-bottom: 0; border-radius: 20px 20px 0 0; padding: 14px 14px calc(18px + env(safe-area-inset-bottom)); display: flex; flex-direction: column; gap: 12px; }
+  #hostPanel header { display: flex; justify-content: space-between; align-items: center; }
+  #hostPanel h2 { font-size: 26px; color: var(--azul); }
+  #hostPanel .panel { background: #fff; border: 2px solid var(--ink); border-radius: 14px; padding: 10px; }
+  #hostPanel .label { font-weight: 800; margin: 6px 0 4px; }
+  #hostPanel .row { display: flex; gap: 8px; flex-wrap: wrap; }
+  #hostPanel .row .btn { flex: 1 1 40%; font-size: 17px; }
+  #hostPanel .invite { display: flex; gap: 10px; align-items: center; }
+  #hostPanel .invite img { width: 120px; height: 120px; border-radius: 8px; flex-shrink: 0; }
+  #hostPanel .invite img:not([src]) { display: none; }
+  #hostPanel .invite .link { word-break: break-all; font-weight: 800; font-size: 14px; }
+  #hostPanel .bigcode { font-family: var(--display); font-size: 40px; letter-spacing: 6px; line-height: 1; }
+  #hostPanel .pl { display: flex; justify-content: space-between; align-items: center; padding: 5px 0; border-bottom: 1px dashed #ccc; font-weight: 800; }
+  #hostPanel .pl:last-child { border: 0; }
+  #hostPanel .pl .x { border: 2px solid var(--ink); background: #fff; border-radius: 8px; padding: 2px 8px; }
+  #hostPanel .modePicker { width: 100%; }
+  #resHost { margin-top: 12px; }
 </style>
 </head>
 <body class="bingo">
@@ -76,15 +113,32 @@
     <p>¿Cómo te llamas?</p>
     <input class="field" id="nameIn" maxlength="18" autocomplete="nickname" placeholder="Tu nombre">
     <div id="codeBox">
-      <p>Código de la sala (sale en la tele)</p>
+      <p>Código de la sala (en la tele o el que te pasaron)</p>
       <input class="field" id="codeIn" maxlength="4" autocomplete="off" placeholder="ABCD">
     </div>
     <div class="err" id="err"></div>
     <button class="btn primary" id="joinBtn">¡A jugar!</button>
+    <div id="createBox">
+      <div class="or">o</div>
+      <button class="btn green" id="createBtn">🏠 Crear una sala</button>
+      <small class="hint-txt">Tú eres el anfitrión: invitas a los demás y cada celular canta las bolas. No hace falta tele.</small>
+    </div>
   </section>
 
   <section id="play" class="hidden">
-    <div class="top"><span class="me" id="meName"></span><span id="modeTxt"></span></div>
+    <div class="top">
+      <span class="me" id="meName"></span>
+      <span class="tools">
+        <span id="modeTxt"></span>
+        <button class="icon-btn" id="voiceToggle" aria-pressed="false" aria-label="Voz del cantor">🔇</button>
+        <button class="icon-btn hidden" id="hostBtn" aria-label="Opciones del anfitrión">⚙️</button>
+      </span>
+    </div>
+    <button class="btn small yellow hidden" id="voiceTip">🔊 Toca aquí para escuchar las bolas</button>
+    <div id="inviteBar" class="hidden">
+      <div class="txt">Sala <b id="inviteCode"></b><br><small>Comparte el enlace para que entren</small></div>
+      <button class="btn small green" id="inviteBtn">📤 Invitar</button>
+    </div>
     <div class="nowbar">
       <div class="cur" id="cur"></div>
       <div class="txt"><div class="name" id="curName">Esperando…</div><div class="sub" id="curSub"></div></div>
@@ -94,6 +148,8 @@
     <div class="msg" id="msg"></div>
     <div class="actions">
       <button class="btn small" id="rerollBtn">🔄 Cambiar de tabla</button>
+      <button class="btn primary hidden" id="startBtn">¡Empezar!</button>
+      <button class="btn small hidden" id="hostPauseBtn">⏸</button>
       <button class="btn primary" id="bingoBtn">¡BINGO!</button>
     </div>
   </section>
@@ -109,6 +165,47 @@
     </div>
     <div id="nextRound" hidden></div>
     <small>Si no eliges, conservas tu tabla.</small>
+    <div><button class="btn small hidden" id="resHost">⚙️ Opciones de la sala</button></div>
+  </div>
+</div>
+
+<div class="overlay" id="hostPanel" role="dialog" aria-modal="true" aria-labelledby="hostTitle">
+  <div class="sheet">
+    <header><h2 id="hostTitle">Tu sala</h2><button class="icon-btn" id="hostClose" aria-label="Cerrar">✕</button></header>
+    <div class="panel">
+      <div class="invite">
+        <img id="joinQr" alt="QR para entrar a la sala">
+        <div>
+          <div class="bigcode" id="panelCode"></div>
+          <div class="link" id="panelLink"></div>
+        </div>
+      </div>
+      <div class="row" style="margin-top:8px">
+        <button class="btn green" id="shareBtn">📤 Invitar</button>
+        <button class="btn" id="copyBtn">📋 Copiar enlace</button>
+      </div>
+    </div>
+    <div class="panel">
+      <label class="label" id="panelModeLabel" for="panelMode">Para ganar</label>
+      <select class="modePicker" id="panelMode" aria-labelledby="panelModeLabel"></select>
+      <div class="label">Segundos por bola</div>
+      <div class="seg" id="speedSeg"><button data-s="3">3</button><button data-s="5">5</button><button data-s="7">7</button><button data-s="10">10</button></div>
+      <div class="label">Modo fácil (resalta las bolas que salieron)</div>
+      <div class="seg" id="easySeg"><button data-e="1">Sí</button><button data-e="0">No</button></div>
+    </div>
+    <div class="panel">
+      <div class="row">
+        <button class="btn primary" id="panelStart">¡Empezar!</button>
+        <button class="btn" id="panelPause">⏸ Pausar</button>
+        <button class="btn" id="panelNext">⏭ Siguiente</button>
+        <button class="btn small" id="panelEnd">Terminar ronda</button>
+      </div>
+    </div>
+    <div class="panel">
+      <div class="label">Jugadores</div>
+      <div id="panelPlayers"></div>
+    </div>
+    <button class="btn small closeRoom" id="panelCloseRoom">Cerrar sala para todos</button>
   </div>
 </div>
 

@@ -1,6 +1,7 @@
 'use strict';
 // Bingo familiar — servidor de juego en tiempo real.
 // La TV abre /tv.html (cantor), los jugadores abren / desde su celular.
+// También un jugador puede crear la sala desde su celular y ser el anfitrión.
 
 const express = require('express');
 const http = require('http');
@@ -65,6 +66,7 @@ function createRoom() {
     code: newCode(),
     numbers: bingo.balls.map(c => c.id),
     hostKey: secret(),
+    hostPlayerId: null, // jugador anfitrión cuando la sala no tiene TV
     controls: new Set(),
     pair: null,
     progress: new Map(),
@@ -90,6 +92,7 @@ function publicState(room) {
   return {
     code: room.code,
     status: room.status,
+    hostId: room.hostPlayerId,
     settings: room.settings,
     modeName: bingo.names[room.settings.mode],
     round: room.round,
@@ -202,7 +205,11 @@ io.on('connection', (socket) => {
 
   const hostRoom = () => {
     const d = socket.data;
-    return d && d.role === 'host' ? rooms.get(d.code) : null;
+    if (!d || !d.role) return null;
+    const room = rooms.get(d.code);
+    if (!room) return null;
+    if (d.role === 'host') return room;
+    return d.role === 'player' && room.hostPlayerId === d.playerId ? room : null;
   };
   const playerCtx = () => {
     const d = socket.data;
@@ -212,13 +219,10 @@ io.on('connection', (socket) => {
     return player ? { room, player } : null;
   };
 
-  function attachHost(room, owner) {
-    socket.data = { role: 'host', code: room.code, owner };
+  // Suma el socket a los anfitriones y reanuda si la partida se pausó al irse.
+  function addHostSocket(room) {
     room.hostSockets.add(socket.id);
-    updateNextRound(room);
-    socket.join(`room:${room.code}`);
     socket.join(`host:${room.code}`);
-    room.lastActivity = Date.now();
     if (room.autoPaused && room.status === 'paused') {
       room.autoPaused = false;
       room.status = 'playing';
@@ -226,14 +230,60 @@ io.on('connection', (socket) => {
     }
   }
 
+  function attachHost(room, owner) {
+    socket.data = { role: 'host', code: room.code, owner };
+    socket.join(`room:${room.code}`);
+    addHostSocket(room);
+    updateNextRound(room);
+    room.lastActivity = Date.now();
+  }
+
+  function attachPlayer(room, player) {
+    socket.data = { role: 'player', code: room.code, playerId: player.id };
+    player.sockets.add(socket.id);
+    socket.join(`room:${room.code}`);
+    socket.join(`p:${player.id}`);
+    if (room.hostPlayerId === player.id) {
+      addHostSocket(room);
+      sendJoinQr(room);
+    }
+    updateNextRound(room);
+    room.lastActivity = Date.now();
+  }
+
+  function newPlayer(room, rawName) {
+    let name = typeof rawName === 'string' ? cleanName(rawName) : '';
+    if (!name) return { error: 'Escribe tu nombre.' };
+    if (room.players.size >= MAX_PLAYERS) return { error: 'La sala está llena.' };
+    const taken = new Set([...room.players.values()].map((p) => p.name.toLowerCase()));
+    let n = 2;
+    const base = name;
+    while (taken.has(name.toLowerCase())) name = `${base} ${n++}`;
+    // Separar los tonos consecutivos y reutilizar los que quedan disponibles.
+    const hues = new Set([...room.players.values()].map(p => p.paperHue));
+    let paperHue = 0;
+    while (hues.has(paperHue)) paperHue += 137.5;
+    const player = { id: newId(), sessionToken: secret(), name, paperHue, tabla: newTabla(), marks: new Set(), wins: 0, sockets: new Set() };
+    room.players.set(player.id, player);
+    return { player };
+  }
+
+  const joinReply = (room, player) => ({
+    ok: true, code: room.code, playerId: player.id, sessionToken: player.sessionToken,
+    me: meState(player), state: publicState(room),
+  });
+
   // --- Anfitrión (TV o control remoto) ---
   const base = PUBLIC_URL || 'http://' + socket.handshake.headers.host;
-  function hostReply(room, cb) {
-    const reply = { ok: true, code: room.code, hostKey: room.hostKey, state: publicState(room) };
-    ack(cb, reply);
+  function sendJoinQr(room) {
     qr(base + '/?sala=' + room.code).then(data => {
       if (hostRoom() === room) socket.emit('join:qr', data);
     }).catch(() => socket.emit('qr:error'));
+  }
+  function hostReply(room, cb) {
+    const reply = { ok: true, code: room.code, hostKey: room.hostKey, state: publicState(room) };
+    ack(cb, reply);
+    sendJoinQr(room);
   }
 
   socket.on('host:create', (msg, cb) => {
@@ -353,7 +403,7 @@ io.on('connection', (socket) => {
   socket.on('host:kick', (msg) => {
     const room = hostRoom();
     const p = room && room.players.get(msg?.playerId);
-    if (!p) return;
+    if (!p || p.id === room.hostPlayerId) return;
     io.to(`p:${p.id}`).emit('kicked');
     for (const id of p.sockets) {
       const member = io.sockets.sockets.get(id);
@@ -369,11 +419,24 @@ io.on('connection', (socket) => {
   });
 
   // --- Jugadores ---
+  // Un jugador crea la sala desde su celular y queda como anfitrión.
+  socket.on('player:create', (msg, cb) => {
+    if (socket.data.role) return ack(cb, { ok: false });
+    if (typeof msg?.name !== 'string' || !cleanName(msg.name)) return ack(cb, { ok: false, error: 'Escribe tu nombre.' });
+    if (rooms.size >= MAX_ROOMS) return ack(cb, { ok: false, error: 'Servidor lleno. Intenta más tarde.' });
+    const room = createRoom();
+    const { player } = newPlayer(room, msg.name);
+    room.hostPlayerId = player.id;
+    attachPlayer(room, player);
+    ack(cb, joinReply(room, player));
+    broadcast(room);
+  });
+
   socket.on('player:join', (msg, cb) => {
     if (socket.data.role) return ack(cb, { ok: false });
     const code = roomCode(msg?.code);
     const room = rooms.get(code);
-    if (!room) return ack(cb, { ok: false, error: 'No existe esa sala. Revisa el código que aparece en la tele.' });
+    if (!room) return ack(cb, { ok: false, error: 'No existe esa sala. Revisa el código que te pasaron.' });
 
     let player;
     if (msg.playerId != null || msg.sessionToken != null) {
@@ -382,28 +445,13 @@ io.on('connection', (socket) => {
         return ack(cb, { ok: false, expired: true, error: 'Sesión vencida. Vuelve a entrar.' });
     }
     if (!player) {
-      let name = typeof msg.name === 'string' ? cleanName(msg.name) : '';
-      if (!name) return ack(cb, { ok: false, error: 'Escribe tu nombre.' });
-      if (room.players.size >= MAX_PLAYERS) return ack(cb, { ok: false, error: 'La sala está llena.' });
-      const taken = new Set([...room.players.values()].map((p) => p.name.toLowerCase()));
-      let n = 2;
-      const base = name;
-      while (taken.has(name.toLowerCase())) name = `${base} ${n++}`;
-      // Separar los tonos consecutivos y reutilizar los que quedan disponibles.
-      const hues = new Set([...room.players.values()].map(p => p.paperHue));
-      let paperHue = 0;
-      while (hues.has(paperHue)) paperHue += 137.5;
-      player = { id: newId(), sessionToken: secret(), name, paperHue, tabla: newTabla(), marks: new Set(), wins: 0, sockets: new Set() };
-      room.players.set(player.id, player);
+      const created = newPlayer(room, msg.name);
+      if (created.error) return ack(cb, { ok: false, error: created.error });
+      player = created.player;
     }
 
-    socket.data = { role: 'player', code, playerId: player.id };
-    player.sockets.add(socket.id);
-    updateNextRound(room);
-    socket.join(`room:${code}`);
-    socket.join(`p:${player.id}`);
-    room.lastActivity = Date.now();
-    ack(cb, { ok: true, playerId: player.id, sessionToken: player.sessionToken, me: meState(player), state: publicState(room) });
+    attachPlayer(room, player);
+    ack(cb, joinReply(room, player));
     broadcast(room);
   });
 
@@ -475,25 +523,26 @@ io.on('connection', (socket) => {
     if (!room) return;
     room.lastActivity = Date.now();
     if (room.pair?.socket === socket.id) room.pair = null;
-    if (d.role === 'host') {
+    if (d.role === 'player') {
+      const p = room.players.get(d.playerId);
+      if (p) {
+        p.sockets.delete(socket.id);
+        updateNextRound(room);
+        broadcastSoon(room);
+      }
+    }
+    if (room.hostSockets.has(socket.id)) {
       room.hostSockets.delete(socket.id);
       if (room.nextRoundAt && !room.hostSockets.size) {
         updateNextRound(room);
         broadcast(room);
       }
       if (room.hostSockets.size === 0 && room.status === 'playing') {
-        // Sin tele no hay cantor: se pausa solo y sigue cuando la tele regrese.
+        // Sin anfitrión no hay cantor: se pausa solo y sigue cuando regrese.
         clearTimer(room);
         room.status = 'paused';
         room.autoPaused = true;
         broadcast(room);
-      }
-    } else if (d.role === 'player') {
-      const p = room.players.get(d.playerId);
-      if (p) {
-        p.sockets.delete(socket.id);
-        updateNextRound(room);
-        broadcastSoon(room);
       }
     }
   });
