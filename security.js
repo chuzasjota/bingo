@@ -87,8 +87,8 @@ function protect(io, origin) {
         if (typeof cb === 'function') cb({ ok: false, error: 'Solicitud rechazada. Espera e intenta de nuevo.' });
       };
       if (!events()) return socket.disconnect(true);
-      if (['host:create', 'host:attach', 'player:join'].includes(event)) {
-        if (socket.data.role || !attempts() || !(event === 'host:create' ? limits.create() : limits.join()))
+      if (['host:create', 'player:create', 'host:attach', 'player:join'].includes(event)) {
+        if (socket.data.role || !attempts() || !(event.endsWith(':create') ? limits.create() : limits.join()))
           return reject();
       }
       if (event === 'host:pair' && !qr()) return reject();

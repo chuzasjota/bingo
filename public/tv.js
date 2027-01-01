@@ -7,54 +7,25 @@
   let lastCalledCount = -1, lastRound = -1, lastStatus = null, voiceOk = false;
 
   // ---------- Voz ----------
-  const synth = window.speechSynthesis;
-  let voice = null;
+  const voice = createVoice();
   const voices = $('voices');
-  let preferred = '';
-  try { preferred = localStorage.getItem('bingo-voice') || ''; } catch {}
-  function voiceScore(v) {
-    const quality = /natural|premium|enhanced|neural|mejorada/i.test(v.name);
-    return (quality ? 4 : 0) + (/^es[-_]mx/i.test(v.lang) ? 2 : 0);
-  }
-  function pickVoice() {
-    const list = synth.getVoices().filter(v => /^es([-_]|$)/i.test(v.lang))
-      .sort((a,b) => voiceScore(b) - voiceScore(a));
-    voices.replaceChildren(new Option(list.length ? 'Automática · ' + list[0].name : 'Automática', ''));
-    for (const v of list) voices.add(new Option(v.name + ' · ' + v.lang, v.voiceURI));
-    voice = list.find(v => v.voiceURI === preferred) || list[0] || null;
-    voices.value = voice?.voiceURI === preferred ? preferred : '';
-  }
-  if (synth) {
-    pickVoice();
-    synth.onvoiceschanged = pickVoice;
-    voices.onchange = () => {
-      preferred = voices.value;
-      try { localStorage.setItem('bingo-voice', preferred); } catch {}
-      pickVoice();
-    };
+  if (voice.supported) {
+    voice.onVoices(() => {
+      const list = voice.voices;
+      voices.replaceChildren(new Option(list.length ? 'Automática · ' + list[0].name : 'Automática', ''));
+      for (const v of list) voices.add(new Option(v.name + ' · ' + v.lang, v.voiceURI));
+      voices.value = voice.preferred;
+    });
+    voices.onchange = () => voice.choose(voices.value);
     $('preview').onclick = () => { unlockVoice(); speak(announcement(CARD_BY_ID[1])); };
   } else {
     voices.parentElement.textContent = 'Este navegador no admite voz.';
   }
-  function announcement(card) {
-    return (card.letter === 'B' ? 'be' : card.letter) + ', ' + card.id;
-  }
-  function speak(text, rate = 0.95) {
-    if (!synth || !voiceOk) return;
-    synth.cancel();
-    const u = new SpeechSynthesisUtterance(text);
-    u.lang = voice ? voice.lang : 'es-MX';
-    if (voice) u.voice = voice;
-    u.rate = rate; u.pitch = 1;
-    u.onerror = e => {
-      if (!['canceled', 'interrupted'].includes(e.error)) toast('No se pudo reproducir la voz. Prueba otra voz.');
-    };
-    synth.speak(u);
-  }
+  const speak = (text, rate) => voice.speak(text, rate);
   function unlockVoice() {
     voiceOk = true;
     $('voiceBtn').classList.add('hidden');
-    if (synth) { const u = new SpeechSynthesisUtterance(' '); u.volume = 0; synth.speak(u); }
+    voice.unlock();
   }
   $('voiceBtn').onclick = () => { unlockVoice(); speak('¡Listo! La voz está activada.'); };
 
@@ -88,7 +59,7 @@
   let replacing = false;
   socket.on('room:closed', () => {
     socket.disconnect();
-    if (synth) synth.cancel();
+    voice.cancel();
     save(null);
     if (replacing) return location.reload();
     document.body.innerHTML = `<main style="text-align:center;padding-top:30vh"><h1>Sala cerrada</h1><a class="btn green" href="/tv.html">Crear otra sala</a></main>`;
