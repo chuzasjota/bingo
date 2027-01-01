@@ -14,6 +14,7 @@ const PORT = Number(process.env.PORT ?? 3001);
 const security = require('./security');
 const PUBLIC_URL = security.validateOrigin((process.env.PUBLIC_URL || '').replace(/\/+$/, ''), process.env.NODE_ENV === 'production');
 const MAX_ROOMS = 100;
+const MAX_ROOMS_PER_IP = 3;
 const MAX_PLAYERS = Number(process.env.MAX_PLAYERS) || 40;
 const ROOM_TTL_MS = 30 * 60 * 1000;
 
@@ -61,9 +62,13 @@ function cleanName(n) {
 
 const newTabla = () => bingo.board(shuffle);
 
-function createRoom() {
+function createRoom(ip) {
+  if (rooms.size >= MAX_ROOMS) return { error: 'Servidor lleno. Intenta más tarde.' };
+  if ([...rooms.values()].filter(r => r.ip === ip).length >= MAX_ROOMS_PER_IP)
+    return { error: 'Ya tienes demasiadas salas abiertas. Cierra una para crear otra.' };
   const room = {
     code: newCode(),
+    ip,
     numbers: bingo.balls.map(c => c.id),
     hostKey: secret(),
     hostPlayerId: null, // jugador anfitrión cuando la sala no tiene TV
@@ -85,7 +90,7 @@ function createRoom() {
     lastActivity: Date.now(),
   };
   rooms.set(room.code, room);
-  return room;
+  return { room };
 }
 
 function publicState(room) {
@@ -288,8 +293,8 @@ io.on('connection', (socket) => {
 
   socket.on('host:create', (msg, cb) => {
     if (socket.data.role) return ack(cb, { ok: false });
-    if (rooms.size >= MAX_ROOMS) return ack(cb, { ok: false, error: 'Servidor lleno. Intenta más tarde.' });
-    const room = createRoom();
+    const { room, error } = createRoom(socket.request.clientIp);
+    if (error) return ack(cb, { ok: false, error });
     attachHost(room, true);
     hostReply(room, cb);
   });
@@ -423,8 +428,8 @@ io.on('connection', (socket) => {
   socket.on('player:create', (msg, cb) => {
     if (socket.data.role) return ack(cb, { ok: false });
     if (typeof msg?.name !== 'string' || !cleanName(msg.name)) return ack(cb, { ok: false, error: 'Escribe tu nombre.' });
-    if (rooms.size >= MAX_ROOMS) return ack(cb, { ok: false, error: 'Servidor lleno. Intenta más tarde.' });
-    const room = createRoom();
+    const { room, error } = createRoom(socket.request.clientIp);
+    if (error) return ack(cb, { ok: false, error });
     const { player } = newPlayer(room, msg.name);
     room.hostPlayerId = player.id;
     attachPlayer(room, player);

@@ -101,15 +101,16 @@ test('limita intentos por conexión y creación de salas por IP', { timeout: 800
     assert.match(reply.error, /No existe/);
   }
   assert.match((await client.emitWithAck('player:join', { code: '' })).error, /rechazada/);
-  const created = [];
-  for (let i = 0; i < 11; i++) {
-    const socket = connect(t);
+  const socket = connect(t, origin, '192.0.2.5');
+  for (let i = 0; i < 10; i++) {
     const result = await socket.emitWithAck(i % 2 ? 'player:create' : 'host:create', i % 2 ? { name: 'Ana' } : null);
-    created.push(result.ok);
-    socket.disconnect();
+    assert.ok(result.ok);
+    const closed = once(socket, 'room:closed');
+    socket.emit('host:close');
+    await closed;
   }
-  assert.ok(created.includes(true));
-  assert.equal(created.at(-1), false);
+  const extra = connect(t, origin, '192.0.2.5');
+  assert.match((await extra.emitWithAck('host:create', null)).error, /rechazada/);
 });
 
 test('un jugador crea la sala, es anfitrión y la partida sigue sin TV', { timeout: 8000 }, async t => {
@@ -159,4 +160,20 @@ test('un jugador crea la sala, es anfitrión y la partida sigue sin TV', { timeo
   const closed = once(guest, 'room:closed');
   back.emit('host:close');
   await closed;
+});
+
+test('TV y celular comparten el límite de salas abiertas por IP', async t => {
+  const ip = '192.0.2.6';
+  const host = connect(t, origin, ip);
+  assert.ok((await host.emitWithAck('host:create', null)).ok);
+  assert.ok((await connect(t, origin, ip).emitWithAck('host:create', null)).ok);
+  assert.ok((await connect(t, origin, ip).emitWithAck('player:create', { name: 'Ana' })).ok);
+  const extra = connect(t, origin, ip);
+  assert.match((await extra.emitWithAck('host:create', null)).error, /demasiadas salas/);
+  assert.match((await extra.emitWithAck('player:create', { name: 'Beto' })).error, /demasiadas salas/);
+  assert.ok((await connect(t, origin, '192.0.2.4').emitWithAck('host:create', null)).ok);
+  const closed = once(host, 'room:closed');
+  host.emit('host:close');
+  await closed;
+  assert.ok((await extra.emitWithAck('host:create', null)).ok);
 });

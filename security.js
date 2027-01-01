@@ -66,6 +66,7 @@ function protect(io, origin) {
     if (record.active >= 100 || io.engine.clientsCount >= 1000 || !record.connects())
       return next(new Error('Demasiadas conexiones'));
     req.limits = record;
+    req.clientIp = ip;
     next();
   });
   io.engine.on('connection', conn => {

@@ -4,8 +4,12 @@ services:
     environment:
       PUBLIC_URL: ${PUBLIC_URL:?Define PUBLIC_URL en .env con tu dominio HTTPS}
       TRUST_NPM: "1"
+      NODE_OPTIONS: "--max-old-space-size=192"
     networks:
       - bingo_proxy
+    mem_limit: 256m
+    cpus: "1.0"
+    pids_limit: 100
     read_only: true
     cap_drop: [ALL]
     security_opt:
