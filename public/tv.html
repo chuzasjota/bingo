@@ -2,7 +2,7 @@
 <html lang="es">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Bingo · Cantor</title>
 <link rel="stylesheet" href="style.css?v=3">
 <style>
@@ -71,6 +71,114 @@
   #ctrlBox .box { background: #fff; border: 3px solid var(--ink); border-radius: 22px; padding: 3vh; text-align: center; }
   #ctrlBox img { width: 40vh; height: 40vh; }
   #voiceBtn { position: fixed; right: 2vw; bottom: 2vh; z-index: 40; font-size: 2.4vh; }
+  #voices { max-width: 27vw; font: inherit; padding: .3em; border-radius: 8px; }
+  .playersPanel { flex: 1; display: flex; flex-direction: column; min-height: 0; }
+  .lobbyActions { display: flex; gap: 1vw; align-items: center; flex-wrap: wrap; }
+  #ctrlBox h3 { font-size: 3.5vh; }
+
+  /* ---------- Tablets y celulares ---------- */
+  /* Vertical o pantalla angosta: una sola columna y con scroll */
+  @media (orientation: portrait), (max-width: 900px) and (min-height: 561px) {
+    body { overflow-x: hidden; overflow-y: auto; font-size: 16px; }
+    header { flex-wrap: wrap; gap: 8px 12px; padding: 10px 4vw 0; }
+    header h1 { font-size: clamp(30px, 8vw, 56px); -webkit-text-stroke: 1px var(--ink); text-shadow: 2px 2px 0 var(--ink); }
+    header .closeRoom { order: 3; }
+    .roomtag { font-size: clamp(18px, 4.5vw, 30px); }
+    .roomtag b { letter-spacing: 2px; }
+    main { height: auto; min-height: 0; padding: 12px 4vw calc(24px + env(safe-area-inset-bottom)); overflow: visible; }
+    .panel { padding: 14px; border-radius: 18px; box-shadow: 0 4px 0 var(--ink); }
+
+    /* Lobby */
+    #lobby, #game { grid-template-columns: minmax(0, 1fr); gap: 14px; height: auto; }
+    .join { gap: 8px; }
+    .join h2 { font-size: clamp(22px, 5.5vw, 36px); }
+    .join img { width: min(60vw, 320px); height: auto; aspect-ratio: 1; }
+    .join .url { font-size: clamp(13px, 3.2vw, 18px); max-width: 100%; }
+    .join .bigcode { font-size: clamp(40px, 12vw, 72px); letter-spacing: .12em; }
+    .side { gap: 14px; }
+    .side h3 { font-size: clamp(18px, 4.5vw, 26px); margin-bottom: 8px; }
+    .opts { gap: 12px; }
+    .opt { gap: 8px; }
+    .opt > label { min-width: 0; flex-basis: 100%; }
+    #voices { max-width: 100%; flex: 1 1 200px; min-width: 0; }
+    .players { gap: 8px; max-height: 40vh; }
+    .players .chip { font-size: 16px; }
+    .lobbyActions { gap: 10px; }
+    .lobbyActions .btn { flex: 1 1 auto; }
+    #startBtn { font-size: clamp(24px, 6vw, 36px); flex-basis: 100%; }
+
+    /* Juego */
+    .now { width: 100%; flex-direction: row; justify-content: center; gap: 16px; }
+    .now .count { order: 2; font-size: clamp(16px, 4vw, 24px); text-align: center; }
+    .now .big { width: min(40vw, 30vh, 260px); }
+    .bingo .big { font-size: min(18vw, 13vh, 120px); }
+    .waiting { width: min(40vw, 30vh, 260px); aspect-ratio: 1; border-radius: 50%; font-size: clamp(16px, 4.5vw, 28px); padding: 12px; }
+    .right { gap: 12px; }
+    .toprow { flex-wrap: wrap; gap: 10px; }
+    .mode { font-size: clamp(18px, 4.5vw, 28px); }
+    .mini-qr { font-size: 13px; gap: 8px; }
+    .mini-qr img { width: 64px; height: 64px; }
+    .bingo .board { max-width: 100%; gap: 3px; font-size: min(3.4vw, 22px); }
+    .strip { gap: 6px; }
+    .strip .chip { font-size: 14px; }
+    .controls { gap: 8px; margin-top: 4px; }
+    .controls .btn { font-size: 16px; flex: 1 1 auto; }
+    .controls .seg { flex: 1 1 100%; justify-content: center; }
+    .controls .seg button { flex: 1; }
+    .paused-badge { font-size: 20px; flex-basis: 100%; text-align: center; }
+
+    /* Ganador y control */
+    #winner .box { width: 100%; max-height: 100dvh; padding: 20px 4vw; gap: 10px; }
+    #winner h2 { font-size: clamp(48px, 15vw, 110px); }
+    #winner .who { font-size: clamp(22px, 6vw, 44px); }
+    #winner .chip, #winner .nextMode, #winner .btn { font-size: 16px; }
+    .bingo #winner .tabla { width: min(70vw, 34vh, 360px); }
+    #ctrlBox .box { width: min(92vw, 460px); padding: 20px; }
+    #ctrlBox h3 { font-size: 24px; }
+    #ctrlBox img { width: min(70vw, 320px); height: auto; aspect-ratio: 1; }
+    #voiceBtn { font-size: 18px; left: 4vw; right: 4vw; bottom: calc(12px + env(safe-area-inset-bottom)); }
+    body:has(#voiceBtn:not(.hidden)) main { padding-bottom: calc(90px + env(safe-area-inset-bottom)); }
+  }
+
+  /* Celular de lado (poca altura): bola a la izquierda, tablero a la derecha, con scroll */
+  @media (orientation: landscape) and (max-height: 560px) {
+    body { overflow-y: auto; font-size: 14px; }
+    header { padding: 6px 3vw 0; }
+    header h1 { font-size: 28px; text-shadow: 2px 2px 0 var(--ink); -webkit-text-stroke: 1px var(--ink); }
+    .roomtag { font-size: 18px; }
+    main { height: auto; overflow: visible; padding: 8px 3vw 16px; }
+    .panel { padding: 12px; border-radius: 16px; box-shadow: 0 4px 0 var(--ink); }
+    #lobby, #game { height: auto; gap: 3vw; }
+    #lobby { grid-template-columns: minmax(0, 2fr) minmax(0, 3fr); }
+    .join h2 { font-size: 20px; }
+    .join img { width: min(55vh, 30vw); height: auto; aspect-ratio: 1; }
+    .join .url { font-size: 12px; max-width: 100%; }
+    .join .bigcode { font-size: 36px; letter-spacing: .1em; }
+    .side h3 { font-size: 18px; }
+    .opt > label { min-width: 0; }
+    #voices { max-width: 100%; }
+    .players { max-height: 30vh; }
+    .players .chip { font-size: 14px; }
+    #startBtn { font-size: 24px; }
+    .now { width: min(45vh, 26vw); }
+    .now .big, .waiting { width: min(40vh, 24vw); }
+    .bingo .big { font-size: min(18vh, 10vw); }
+    .count, .mode { font-size: 16px; }
+    .waiting { font-size: 16px; }
+    .mini-qr { font-size: 12px; }
+    .mini-qr img { width: 56px; height: 56px; }
+    .bingo .board { max-width: 100%; font-size: 1.5vw; gap: 2px; }
+    .controls .btn, .seg button, .strip .chip, .paused-badge { font-size: 13px; }
+    #winner h2 { font-size: 48px; }
+    #winner .who { font-size: 22px; }
+    .bingo #winner .tabla { width: min(48vh, 40vw); }
+    #winner .chip, #winner .nextMode, #winner .btn { font-size: 14px; }
+    #ctrlBox .box { padding: 14px; max-height: 96vh; overflow: auto; }
+    #ctrlBox h3 { font-size: 20px; }
+    #ctrlBox img { width: 55vh; height: 55vh; }
+    #voiceBtn { font-size: 14px; }
+    body:has(#voiceBtn:not(.hidden)) main { padding-bottom: 70px; }
+  }
 </style>
 </head>
 <body class="bingo">
@@ -107,7 +215,7 @@
           </div>
           <div class="opt">
             <label for="voices">Voz del cantor</label>
-            <select id="voices" style="max-width:27vw;font:inherit;padding:.3em;border-radius:8px"></select>
+            <select id="voices"></select>
             <button class="btn small" id="preview">Probar voz</button>
           </div>
           <div class="opt"><label>Modo fácil:</label>
@@ -116,11 +224,11 @@
           </div>
         </div>
       </div>
-      <div class="panel" style="flex:1; display:flex; flex-direction:column; min-height:0">
+      <div class="panel playersPanel">
         <h3>Jugadores <span id="pcount"></span></h3>
         <div class="players" id="lobbyPlayers"></div>
       </div>
-      <div style="display:flex; gap:1vw; align-items:center">
+      <div class="lobbyActions">
         <button class="btn primary" id="startBtn" disabled>¡Empezar!</button>
         <button class="btn small" id="ctrlBtn1">📱 Controlar desde un celular</button>
         <button class="btn small" id="newRoomBtn">Nueva sala</button>
@@ -173,7 +281,7 @@
 
 <div class="overlay" id="ctrlBox">
   <div class="box">
-    <h3 style="font-size:3.5vh">Control remoto</h3>
+    <h3>Control remoto</h3>
     <p>Escanéalo con el celular de quien va a manejar el juego.<br>Un solo uso. Caduca en 2 minutos.</p>
     <img id="ctrlQr" alt="QR del control"><br><br>
     <button class="btn" id="ctrlClose">Cerrar</button>
